@@ -487,24 +487,15 @@ def print_ontology(output, konclude_ontology, predicate_index):
 
 
 def print_konclude_queries(output, mkos, object_index, predicate_index):
-    # The SPARQL query of each mko of the action preconditions and the goal
-    # (an atom flagged mko), translated once, for the search's Konclude
-    # reasoner (see ontology.konclude_queries and queries.sparql), always
-    # printed ("KONCLUDE-QUERIES 0" without an ontology; with one, also
-    # without an ONTOLOGY section, i.e. without --konclude-ontology-file).
-    # An mko without a translation isn't listed.
-    # - Canary and the number N of queries
-    # - Per query, a line with either
-    #    - "KONCLUDE-QUERY", the name and index of a QUERY<i> predicate, and
-    # its arity: the query of every QUERY<i> atom, whose argument j is the
-    # answer variable x<j>
-    #    - or "KONCLUDE-MKO" and an atom, as an action precondition: predicate
-    # name and index, number of arguments, then pairs (O, i): O is 'c' for a
-    # constant (i: its object index), 'p' for a variable (i: its number, by
-    # first occurrence). The query of every atom flagged mko that is the same
-    # up to the names of its variables; its variable i is the answer variable
-    # x<i>
-    #  followed by
+    # Prints the KONCLUDE-QUERIES section: the query of each mko with a
+    # translation (none without an ontology).
+    # - Canary and the number N of mkos
+    # - Per mko, a line with "KONCLUDE-MKO" and its pattern as an action
+    # precondition: predicate name and index, number of arguments, then pairs
+    # (O, i): O is 'c' for a constant (i: its object index), 'p' for a
+    # variable (i: its number, by first occurrence; the answer variable x<i>).
+    # A QUERY<i> is one entry too, with the pattern QUERY<i>(?x0, ?x1, ...):
+    # every QUERY<i> atom uses it, whatever its arguments. Then
     #    - the number K of answer variables, then the K answer variables
     # (without "?")
     #    - the number D of its conjunctive queries (its answers are the union
@@ -512,16 +503,10 @@ def print_konclude_queries(output, mkos, object_index, predicate_index):
     # - Per conjunctive query, a line with the number C of its connected
     # components (its answers are the product of theirs), then C lines, each a
     # SPARQL query of one component: a SELECT of its answer variables, or an
-    # ASK if it has none (it keeps the product if entailed, empties it
-    # otherwise)
+    # ASK if it has none
     entries = []
     if mkos is not None:
-        for name, query in mkos.query_entries():
-            arity = len(query[0])
-            entries.append(
-                ([ontology.KONCLUDE_QUERY, name, predicate_index[name], arity], query)
-            )
-        for (predicate, args), query in mkos.mko_entries():
+        for (predicate, args), query in mkos.entries():
             args_list = []
             for x in args:
                 if is_variable(x):

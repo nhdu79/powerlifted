@@ -1,13 +1,19 @@
-### Aktl.
+### Current
 
+* Rewrite comments to be succint and concise. Only explain what the METHOD/FUNCTION does, do not go outside of its context.
+
+###  Done
+- [x] Konnect Konclude
+- [ ] Real conjunctive query answering instead of stub for Konclude
 - [x] Remove negation in `DatalogAtom` (not supported!)
 - [x] Remove inequality in LB rules!
 - [x] Mapping between negated predicate and predicate (in LB) for UB
-- Correctness ISSUE! Ask Andreas!
+- [x] Refactor all structs to ontology mediated query in `Konclude`
+- [x] All mkos should be stored in 1 mapping, there is no need for distinction between `QUERY{i}` and atomic mkos (merge `query_predicate_queries` and `mko_queries`)
 
 ### Later
-- [x] Konnect Konclude
-- [ ] Real conjunctive query answering instead of stub for Konclude
+- Correctness ISSUE! Ask Andreas!
+
 
 ### Konclude disabled by default
 Konclude runs in a worker process (`konclude_worker` from the Konclude
