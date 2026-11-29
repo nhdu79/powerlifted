@@ -189,7 +189,7 @@ bool KoncludeStateReasoner::answer_component(const string &sparql,
     return true;
 }
 
-bool KoncludeStateReasoner::answer(const KoncludeQuery &query, vector<GroundAtom> &answers)
+bool KoncludeStateReasoner::answer(const SparqlConjunctiveQuery &query, vector<GroundAtom> &answers)
 {
     answers.clear();
     if (!ok()) {
@@ -252,7 +252,7 @@ bool KoncludeStateReasoner::answer(const KoncludeQuery &query, vector<GroundAtom
     return true;
 }
 
-bool KoncludeStateReasoner::entailed(const KoncludeQuery &query,
+bool KoncludeStateReasoner::entailed(const SparqlConjunctiveQuery &query,
                                      const vector<GroundAtom> &candidates,
                                      vector<GroundAtom> &result)
 {

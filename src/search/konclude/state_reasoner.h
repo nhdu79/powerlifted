@@ -100,11 +100,11 @@ public:
     // indices in the order of query.answer_variables; sorted, no duplicates.
     // A query without answer variables (e.g. the goal's) has the empty tuple
     // as its answer if it is entailed, none otherwise.
-    bool answer(const KoncludeQuery &query, std::vector<GroundAtom> &answers);
+    bool answer(const SparqlConjunctiveQuery &query, std::vector<GroundAtom> &answers);
 
     // The candidates (e.g. upperbound minus lowerbound answers) that are
     // certain answers of query, in the order given.
-    bool entailed(const KoncludeQuery &query,
+    bool entailed(const SparqlConjunctiveQuery &query,
                   const std::vector<GroundAtom> &candidates,
                   std::vector<GroundAtom> &result);
 
