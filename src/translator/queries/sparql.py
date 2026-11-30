@@ -1,6 +1,6 @@
 """
 Translates the task's mkos into SPARQL for the search's Konclude reasoner
-(src/search/konclude/state_reasoner.h, KoncludeQuery), each once (MkoQueries
+(src/search/konclude/ontology_mediated_query.h), each once (MkoQueries
 keeps the known ones), so every precondition and the goal reuse them.
 
 After UCQCollector.replacement, an mko is an atom flagged mko, in a
@@ -8,7 +8,8 @@ precondition or the goal, negated or not (the search applies the negation):
 * a QUERY<i> atom, standing for the i-th collected query (syntactically equal
   mkos already share it). Its query is that UCQ, its answer variables x0,
   x1, ... its free variables in sorted order, i.e. QUERY<i>'s arguments, so
-  every QUERY<i> atom shares it, whatever its arguments.
+  every QUERY<i> atom shares it, whatever its arguments: its pattern is
+  QUERY<i>(?x0, ?x1, ...).
 * any other atom, an atomic mko. Atoms that differ only in their variables'
   names are the same mko: its pattern (mko_pattern) renames the variables
   ?x0, ?x1, ... by first occurrence, which are its answer variables x0, x1,
@@ -154,10 +155,9 @@ def translate_ucq(ucq, predicate_iris, object_iri_prefix):
 
 
 class MkoQueries:
-    """The known mkos and their queries, each translated once: a hash from
-    an mko's key (its QUERY<i> name, or the pattern of an atomic mko) to its
-    query (answer variables, [components per conjunctive query]),
-    None if it has no translation."""
+    """The known mkos, each with its query translated once: a hash from an
+    mko's pattern to its query (answer variables, [components per conjunctive
+    query]), None if it has no translation."""
 
     def __init__(self, ucqs, predicate_iris, object_iri_prefix):
         self.ucqs = ucqs
@@ -167,12 +167,16 @@ class MkoQueries:
         self.untranslatable = {}  # key -> reason
 
     def add(self, literal):
-        """The key of the mko literal (None if it isn't one), translating its
-        query unless it is already known."""
+        """The pattern of the mko literal (None if it isn't one), translating
+        its query unless it is already known."""
         if not literal.mko:
             return None
         query_id = get_query_id(literal.predicate)
-        key = literal.predicate if query_id is not None else mko_pattern(literal)
+        if query_id is not None:
+            args = tuple(f"?x{i}" for i in range(len(literal.args)))
+            key = (literal.predicate, args)
+        else:
+            key = mko_pattern(literal)
         if key not in self.queries:
             try:
                 if query_id is not None:
@@ -187,17 +191,7 @@ class MkoQueries:
             self.queries[key] = query
         return key
 
-    def query_entries(self):
-        """[(QUERY<i>, query)] for the known QUERY<i> with a translation, by
-        i."""
-        return sorted(
-            ((key, q) for key, q in self.queries.items() if isinstance(key, str) and q),
-            key=lambda entry: get_query_id(entry[0]),
-        )
-
-    def mko_entries(self):
-        """[(pattern, query)] for the known atomic mkos with a translation, by
+    def entries(self):
+        """[(pattern, query)] for the known mkos with a translation, by
         pattern."""
-        return sorted(
-            (key, q) for key, q in self.queries.items() if not isinstance(key, str) and q
-        )
+        return sorted((key, q) for key, q in self.queries.items() if q)

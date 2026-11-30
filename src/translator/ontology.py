@@ -349,9 +349,8 @@ def write_functional_ontology(task, iri, axioms, predicate_iris, path, extra_iri
     )
 
 
-# The canaries of KONCLUDE-QUERIES entries; uppercase, so they differ from
+# The canary of KONCLUDE-QUERIES entries; uppercase, so it differs from
 # every PDDL name (lowercased by the parser) and the other sections' canaries.
-KONCLUDE_QUERY = "KONCLUDE-QUERY"
 KONCLUDE_MKO = "KONCLUDE-MKO"
 
 
@@ -370,9 +369,8 @@ def konclude_queries(task):
             mkos.add(literal)
     for literal in goal:
         mkos.add(literal)
-    for key, reason in mkos.untranslatable.items():
-        name = key if isinstance(key, str) else f"{key[0]}{key[1]}"
-        print(f"Konclude: the mko {name} has no SPARQL query: {reason}")
+    for (predicate, args), reason in mkos.untranslatable.items():
+        print(f"Konclude: the mko {predicate}{args} has no SPARQL query: {reason}")
     return mkos
 
 

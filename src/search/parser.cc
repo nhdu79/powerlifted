@@ -597,22 +597,18 @@ bool parse_konclude_queries(Task &task, int number_queries)
     TaskOntology ontology = task.get_ontology();
     for (int i = 0; i < number_queries; ++i) {
         string canary, name;
-        KoncludeMkoQuery mko;
+        OntologyMediatedQuery mko;
         int arity, number_answer_variables, number_cqs;
         cin >> canary >> name >> mko.predicate >> arity;
-        bool is_query = canary == "KONCLUDE-QUERY";
-        if (!cin || !(is_query || canary == "KONCLUDE-MKO") || mko.predicate < 0 ||
+        if (!cin || canary != "KONCLUDE-MKO" || mko.predicate < 0 ||
             mko.predicate >= int(task.predicates.size()) ||
             task.predicates[mko.predicate].get_name() != name ||
-            task.predicates[mko.predicate].getArity() != arity ||
-            (is_query && ontology.query_predicate_queries.count(mko.predicate))) {
-            cerr << "Konclude queries: expected KONCLUDE-QUERY or KONCLUDE-MKO and a "
-                    "predicate, got "
+            task.predicates[mko.predicate].getArity() != arity) {
+            cerr << "Konclude queries: expected KONCLUDE-MKO and a predicate, got "
                  << canary << " " << name << " " << mko.predicate << endl;
             return false;
         }
-        // A KONCLUDE-QUERY entry has no atom: it is any QUERY<i> atom's.
-        for (int j = 0; !is_query && j < arity; ++j) {
+        for (int j = 0; j < arity; ++j) {
             char kind;
             int index;
             cin >> kind >> index;
@@ -635,7 +631,7 @@ bool parse_konclude_queries(Task &task, int number_queries)
             return false;
         }
         mko.cqs.resize(number_cqs);
-        for (KoncludeQuery &cq : mko.cqs) {
+        for (SparqlConjunctiveQuery &cq : mko.cqs) {
             int number_components;
             cin >> number_components;
             if (!cin || number_components <= 0) {
@@ -654,11 +650,7 @@ bool parse_konclude_queries(Task &task, int number_queries)
             cerr << "Malformed KONCLUDE-QUERIES section at " << name << endl;
             return false;
         }
-        if (is_query) {
-            ontology.query_predicate_queries[mko.predicate] = std::move(mko.cqs);
-        } else {
-            ontology.mko_queries.push_back(std::move(mko));
-        }
+        ontology.mko_queries.push_back(std::move(mko));
     }
     task.set_ontology(std::move(ontology));
     return true;

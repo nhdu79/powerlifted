@@ -233,7 +233,7 @@ class MkoQueriesTest(unittest.TestCase):
         self.assertEqual(first, negated)
         self.assertEqual(self.translated, [("team", ("?x0",))])
         self.assertEqual(
-            self.mkos.mko_entries(),
+            self.mkos.entries(),
             [
                 (
                     ("team", ("?x0",)),
@@ -247,8 +247,9 @@ class MkoQueriesTest(unittest.TestCase):
         self.mkos.add(mko("QUERY0", "?a", "?a"))
 
         self.assertEqual(len(self.translated), 1)
-        ((name, (variables, cqs)),) = self.mkos.query_entries()
-        self.assertEqual((name, variables), ("QUERY0", ["x0", "x1"]))
+        ((pattern, (variables, cqs)),) = self.mkos.entries()
+        self.assertEqual(pattern, ("QUERY0", ("?x0", "?x1")))
+        self.assertEqual(variables, ["x0", "x1"])
         self.assertEqual(
             cqs,
             [
@@ -258,7 +259,6 @@ class MkoQueriesTest(unittest.TestCase):
                 ]
             ],
         )
-        self.assertEqual(self.mkos.mko_entries(), [])
 
     def test_untranslatable_mko_is_recorded_once_and_not_listed(self):
         self.mkos.add(mko("free", "?x"))
@@ -266,7 +266,7 @@ class MkoQueriesTest(unittest.TestCase):
 
         self.assertEqual(len(self.translated), 1)
         self.assertEqual(list(self.mkos.untranslatable), [("free", ("?x0",))])
-        self.assertEqual(self.mkos.mko_entries(), [])
+        self.assertEqual(self.mkos.entries(), [])
 
 
 if __name__ == "__main__":

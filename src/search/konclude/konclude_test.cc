@@ -17,6 +17,7 @@
 #include "../task.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
@@ -48,6 +49,12 @@ int object_index(const Task &task, const string &name) {
     exit(2);
 }
 
+// Whether name is a QUERY<i> predicate's.
+bool is_query_predicate(const string &name) {
+    return name.size() > 5 && name.compare(0, 5, "QUERY") == 0 &&
+           all_of(name.begin() + 5, name.end(), [](char c) { return isdigit(c); });
+}
+
 int predicate_index(const Task &task, const string &name) {
     for (const Predicate &predicate : task.predicates) {
         if (predicate.get_name() == name) {
@@ -60,9 +67,9 @@ int predicate_index(const Task &task, const string &name) {
 
 // The translated query of the mko predicate(arguments), arguments object names
 // or variables "?0", "?1", ... (numbered by first occurrence); null if none.
-const KoncludeQuery *mko_query(const Task &task, const string &predicate,
-                               const vector<string> &arguments) {
-    for (const KoncludeMkoQuery &mko : task.get_ontology().mko_queries) {
+const SparqlConjunctiveQuery *mko_query(const Task &task, const string &predicate,
+                                        const vector<string> &arguments) {
+    for (const OntologyMediatedQuery &mko : task.get_ontology().mko_queries) {
         bool same = mko.predicate == predicate_index(task, predicate) &&
                     mko.arguments.size() == arguments.size() && mko.cqs.size() == 1;
         for (size_t i = 0; same && i < arguments.size(); ++i) {
@@ -80,16 +87,26 @@ const KoncludeQuery *mko_query(const Task &task, const string &predicate,
     return nullptr;
 }
 
+// The number of translated QUERY<i> mkos.
+int number_query_mkos(const Task &task) {
+    int number = 0;
+    for (const OntologyMediatedQuery &mko : task.get_ontology().mko_queries) {
+        number += is_query_predicate(task.predicates[mko.predicate].get_name());
+    }
+    return number;
+}
+
 // The translated query of the only QUERY<i> of the given arity (their numbers
 // follow their rendering); null if there is none or several.
-const KoncludeQuery *query_of_arity(const Task &task, int arity) {
-    const KoncludeQuery *result = nullptr;
-    for (const auto &[predicate, cqs] : task.get_ontology().query_predicate_queries) {
-        if (task.predicates[predicate].getArity() == arity) {
-            if (result || cqs.size() != 1) {
+const SparqlConjunctiveQuery *query_of_arity(const Task &task, int arity) {
+    const SparqlConjunctiveQuery *result = nullptr;
+    for (const OntologyMediatedQuery &mko : task.get_ontology().mko_queries) {
+        const Predicate &predicate = task.predicates[mko.predicate];
+        if (is_query_predicate(predicate.get_name()) && predicate.getArity() == arity) {
+            if (result || mko.cqs.size() != 1) {
                 return nullptr;
             }
-            result = &cqs[0];
+            result = &mko.cqs[0];
         }
     }
     return result;
@@ -132,7 +149,7 @@ void check(bool ok, const string &what) {
 // known_issue: a known Konclude bug makes the answers wrong or the query fail;
 // reported, but not counted as a failure.
 void check_answers(KoncludeStateReasoner &reasoner, const Task &task,
-                   const string &label, const KoncludeQuery &query,
+                   const string &label, const SparqlConjunctiveQuery &query,
                    const vector<vector<string>> &expected,
                    const string &known_issue = "") {
     vector<GroundAtom> answers;
@@ -211,66 +228,66 @@ int main(int argc, char *argv[]) {
     // (mko (exists (?t) (and (Team ?t) (hasMember ?t star)))). The queries
     // below are hand-written; the translator's (one per mko) are checked too.
     // A team-and-player query is disconnected, so it has two components.
-    KoncludeQuery team_and_player{
+    SparqlConjunctiveQuery team_and_player{
         {PREFIXES + "SELECT ?t WHERE { ?t rdf:type team:Team . }",
          PREFIXES + "SELECT ?p WHERE { ?p rdf:type team:Player . }"},
         {"t", "p"}};
-    KoncludeQuery has_member{
+    SparqlConjunctiveQuery has_member{
         {PREFIXES + "SELECT ?t ?p WHERE { ?t team:hasMember ?p . }"}, {"t", "p"}};
-    KoncludeQuery captain{
+    SparqlConjunctiveQuery captain{
         {PREFIXES + "SELECT ?x WHERE { ?x rdf:type team:Captain . }"}, {"x"}};
     // Not split into components: must fail rather than answer partially.
-    KoncludeQuery disconnected{
+    SparqlConjunctiveQuery disconnected{
         {PREFIXES + "SELECT ?t ?p WHERE { ?t rdf:type team:Team . ?p rdf:type team:Player . }"},
         {"t", "p"}};
     // ASK components select no variable: the empty tuple if entailed.
     auto object = [&](const string &name) {
         return "<" + ontology.vocabulary.object_iri_prefix + name + ">";
     };
-    KoncludeQuery ask_red_bob{
+    SparqlConjunctiveQuery ask_red_bob{
         {PREFIXES + "ASK { " + object("red") + " team:hasMember " + object("bob") + " . }"}, {}};
-    KoncludeQuery ask_star_member{
+    SparqlConjunctiveQuery ask_star_member{
         {PREFIXES + "ASK { _:t team:hasMember " + object("star") + " . }"}, {}};
     // Team ⊑ ∃hasCaptain.Captain: blue's captain is anonymous.
-    KoncludeQuery ask_blue_captained{
+    SparqlConjunctiveQuery ask_blue_captained{
         {PREFIXES + "ASK { " + object("blue") + " team:hasCaptain _:c . _:c rdf:type team:Captain . }"},
         {}};
     // Only a role atom on the blank node: once wrongly true for every
     // individual (ASK) or bound to an anonymous individual (SELECT).
-    KoncludeQuery ask_bob_captained{
+    SparqlConjunctiveQuery ask_bob_captained{
         {PREFIXES + "ASK { " + object("bob") + " team:hasCaptain _:c . }"}, {}};
-    KoncludeQuery captained_teams{
+    SparqlConjunctiveQuery captained_teams{
         {PREFIXES + "SELECT ?t WHERE { ?t team:hasCaptain _:c . }"}, {"t"}};
     // A SELECT and an ASK component: the teams, if red has bob.
-    KoncludeQuery teams_if_red_bob{
+    SparqlConjunctiveQuery teams_if_red_bob{
         {PREFIXES + "SELECT ?t WHERE { ?t rdf:type team:Team . }", ask_red_bob.components[0]},
         {"t"}};
 
     // The translator's: three QUERY<i> (the shared ones and the goal's), four
     // atomic mkos.
-    check(ontology.query_predicate_queries.size() == 3 && ontology.mko_queries.size() == 4,
-          "3 translated QUERY<i>, 4 translated atomic mkos");
+    check(ontology.mko_queries.size() == 7 && number_query_mkos(task) == 3,
+          "7 translated mkos, 3 of them QUERY<i>");
     // Its answer variables are its free variables, sorted: ?p, ?t.
-    const KoncludeQuery *player_and_team = query_of_arity(task, 2);
-    const KoncludeQuery *captained = query_of_arity(task, 1);
+    const SparqlConjunctiveQuery *player_and_team = query_of_arity(task, 2);
+    const SparqlConjunctiveQuery *captained = query_of_arity(task, 1);
     // No answer variable, so an ASK.
-    const KoncludeQuery *star_signed = query_of_arity(task, 0);
+    const SparqlConjunctiveQuery *star_signed = query_of_arity(task, 0);
     check(player_and_team && player_and_team->components.size() == 2,
           "QUERY<i>(?p,?t) translated: two components");
     check(captained && captained->components.size() == 1, "QUERY<i>(?t) translated");
     check(star_signed && star_signed->components.size() == 1 &&
               is_ask(star_signed->components[0]),
           "QUERY<i>() translated: an ASK");
-    const KoncludeQuery *member = mko_query(task, "hasmember", {"?0", "?1"});
-    const KoncludeQuery *has_star = mko_query(task, "hasmember", {"?0", "star"});
+    const SparqlConjunctiveQuery *member = mko_query(task, "hasmember", {"?0", "?1"});
+    const SparqlConjunctiveQuery *has_star = mko_query(task, "hasmember", {"?0", "star"});
     // Ground, so an ASK.
-    const KoncludeQuery *red_bob = mko_query(task, "hasmember", {"red", "bob"});
-    const KoncludeQuery *red_carol = mko_query(task, "hasmember", {"red", "carol"});
+    const SparqlConjunctiveQuery *red_bob = mko_query(task, "hasmember", {"red", "bob"});
+    const SparqlConjunctiveQuery *red_carol = mko_query(task, "hasmember", {"red", "carol"});
     check(member && has_star, "hasmember(?0,?1), hasmember(?0,star) translated");
     check(red_bob && is_ask(red_bob->components[0]) && red_carol &&
               is_ask(red_carol->components[0]),
           "hasmember(red,bob), hasmember(red,carol) translated: ASKs");
-    auto answers = [&](const string &label, const KoncludeQuery *query,
+    auto answers = [&](const string &label, const SparqlConjunctiveQuery *query,
                        const vector<vector<string>> &expected) {
         if (query) {
             check_answers(reasoner, task, "translated " + label, *query, expected);
