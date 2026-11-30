@@ -86,12 +86,13 @@ utils::ExitCode GreedyBestFirstSearch<PackedStateT>::search(const Task &task,
                 // re-evaluation.
                 int new_h = heuristic.compute_heuristic(s, task);
                 statistics.inc_evaluations();
-                child_node.open(dist, new_h);
                 if (new_h == UNSOLVABLE_STATE) {
+                    child_node.mark_as_dead_end();
                     statistics.inc_dead_ends();
                     statistics.inc_pruned_states();
                     continue;
                 }
+                child_node.open(dist, new_h);
                 statistics.inc_evaluated_states();
                 queue.do_insertion(child_node.state_id, make_pair(new_h, dist));
             }

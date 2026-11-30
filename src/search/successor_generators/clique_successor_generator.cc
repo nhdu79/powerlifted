@@ -315,7 +315,7 @@ CliqueSuccessorGenerator::applicable_actions_nullary_case(const ActionSchema &ac
     const auto &static_preconds = preconds.static_preconds;
     const auto &dynamic_preconds = preconds.dynamic_preconds;
     const auto &static_info = task.get_static_info();
-    const LiftedOperatorId op(action.get_index(), std::vector<int>(), unordered_map<int, int>());
+    const LiftedOperatorId op(action.get_index(), GroundAtom(), unordered_map<int, int>());
 
     if (literal_holds(op, dynamic_preconds, static_preconds, state, static_info, 1)) {
         applicable_actions.push_back(op);
@@ -340,8 +340,10 @@ CliqueSuccessorGenerator::applicable_actions_unary_case(const ActionSchema &acti
     const auto &objects_with_correct_type = objects_by_parameter_type.at(parameter);
 
     for (const auto &object : objects_with_correct_type) {
+        GroundAtom at;
+        at.emplace_back(object.get_index());
         const LiftedOperatorId op(
-            action.get_index(), {object.get_index()}, unordered_map<int, int>());
+            action.get_index(), std::move(at), unordered_map<int, int>());
 
         if (literal_holds(op, dynamic_preconds, static_preconds, state, static_info, 1)) {
             applicable_actions.push_back(op);
@@ -513,7 +515,7 @@ CliqueSuccessorGenerator::applicable_actions_general_case(const ActionSchema &ac
     }
 
     for (const auto &clique : cliques) {
-        std::vector<int> assignments(num_parameters);
+        GroundAtom assignments;
         assignments.resize(num_parameters);
 
         for (const auto vertex_id : clique) {

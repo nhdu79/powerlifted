@@ -377,7 +377,7 @@ def print_axiom_schemas(output, task, object_index, predicate_index, type_index)
               axiom.num_external_parameters, file=output)
         parameter_index = print_parameters_and_get_index(axiom.parameters,
                                                          type_index, output)
-        head = pddl.Atom(axiom.name, [p.name for p in axiom.parameters])
+        head = pddl.Atom(axiom.name, [p.name for p in axiom.parameters[:axiom.num_external_parameters]])
         print_literal(head, output, parameter_index, object_index,
                       predicate_index)
         

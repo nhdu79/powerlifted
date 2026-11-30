@@ -36,6 +36,8 @@ UNSOLVABLE_OUTPUT = 'Task is provably unsolvable.'
 OPTIMAL_PLAN_COSTS = {'domains/airport/p05-airport2-p1.pddl': 21,
                       'domains/blocks/probBLOCKS-4-0.pddl': 6,
                       'domains/gripper/prob01.pddl': 11,
+                      # internal (existential) action parameter
+                      'domains/hops/prob01.pddl': 3,
                       'domains/movie/prob30.pddl': 7,
                       'domains/openstacks/p01.pddl': 2,
                       'domains/organic-synthesis/p05.pddl': 2}
@@ -113,6 +115,18 @@ HEURISTIC_PLAN_TESTS = [
         'required_output': ['Time to evaluate initial state:', 'Initial heuristic value '],
         'configs': [('gbfs', 'goalcount', 'full_reducer'),
                     ('gbfs', 'add', 'full_reducer'),
+                    ('gbfs', 'hmax', 'full_reducer'),
+                    ('gbfs', 'ff', 'full_reducer'),
+                    ('gbfs', 'rff', 'full_reducer')],
+    },
+    {
+        # Datalog heuristics with an internal (existential) action parameter
+        'instance': 'domains/hops/prob01.pddl',
+        'label': 'hops-prob01-heuristics',
+        'cost': None,
+        'validate': True,
+        'required_output': ['Time to evaluate initial state:', 'Initial heuristic value '],
+        'configs': [('gbfs', 'add', 'full_reducer'),
                     ('gbfs', 'hmax', 'full_reducer'),
                     ('gbfs', 'ff', 'full_reducer'),
                     ('gbfs', 'rff', 'full_reducer')],
@@ -196,6 +210,16 @@ NEGATION_PLAN_TESTS = [
         'validate': False,
         'solvable': False,
         'configs': [('bfs', 'blind', 'join_neg')],
+    },
+    {
+        # IPC 2006 openstacks (ADL): the universal preconditions become negated
+        # axioms with an existential variable, so query results are deduplicated.
+        'instance': 'domains/openstacks06/p01.pddl',
+        'label': 'openstacks06-p01',
+        'cost': 23,
+        'validate': True,
+        'configs': [('bfs', 'blind', 'join_neg'),
+                    ('gbfs', 'blind', 'join_neg')],
     },
 ] + [
     {

@@ -168,7 +168,8 @@ YannakakisSuccessorGenerator::YannakakisSuccessorGenerator(const Task &task)
 
 void YannakakisSuccessorGenerator::get_distinguished_variables(const ActionSchema &action) {
     int action_index = action.get_index();
-    for (const Atom &eff : action.get_effects()) {
+    for (const ConditionalEffect &ce : action.get_effects()) {
+        const Atom &eff = ce.get_effect();
         for (const Argument &arg : eff.get_arguments()) {
             if (!arg.is_constant())
                 distinguished_variables[action_index].insert(arg.get_index());

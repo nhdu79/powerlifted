@@ -2,6 +2,7 @@
 #include "query.h"
 #include "hash_join.h"
 #include "../utils/collections.h"
+#include "../parallel_hashmap/phmap.h"
 
 #include <algorithm>
 #include <unordered_set>
@@ -9,29 +10,80 @@
 
 using namespace std;
 
-Query::Query(const vector<Atom> &atoms, const vector<Atom> &equality_atoms,
-    const vector<bool> &nullary_positive_atoms, const vector<bool> &nullary_negated_atoms,
-    const vector<Relation> &static_rel) :
-    static_relations(&static_rel) {
+Query::Query(const vector<Atom> &atoms,
+    const vector<Atom> &equality_atoms,
+    const vector<bool> &nullary_positive_atoms,
+    const vector<bool> &nullary_negated_atoms,
+    int num_vars,
+    const vector<int> &output_vars,
+    const vector<Relation> &static_rel)
+    : num_vars(num_vars),
+      static_relations(&static_rel)
+{
 
-    // Nullary atoms could be static, because the translator does not eliminate them.
-    // Here, we have to treat them as non-static, because they are not present in static_relations
-    // (nor in task.get_static_info()).
-    // TODO: fix this in the translator and parser
-    for (size_t i = 0; i < nullary_positive_atoms.size(); ++i) {
-        if (nullary_positive_atoms[i]) {
-            nullary_atoms.emplace_back(i, false);
-        }
-        if (nullary_negated_atoms[i]) {
-            nullary_atoms.emplace_back(i, true);
+#ifndef NDEBUG
+    for (int var : output_vars) {
+        assert(var < num_vars);
+    }
+#endif
+
+    add_nullary_atoms(nullary_positive_atoms, nullary_negated_atoms);
+
+    for (const Atom &atom : equality_atoms) {
+        add_equality_atom(atom);
+        if (statically_unsatisfiable) {
+            return;
         }
     }
 
-    int join_step = 0;
-    vector<int> first_step;  // join step at which each column in tuple_idx is added
-    for (const Atom &atom : atoms) {
-        const Relation &rel = (*static_relations)[atom.get_predicate_symbol_idx()];
+    // add all other atoms to the correct lists and record the step at which each variable is introduced
+    vector<int> first_step = add_atoms(atoms);
+    if (statically_unsatisfiable) {
+        return;
+    }
 
+    // update the step for every filter atom, based on the first_step of their variables
+    update_filter_steps(filter_atoms, first_step);
+    update_filter_steps(eq_filters, first_step);
+
+    // find the step at which each variable is last used (in join_atoms, filter_atoms, eq_filters, output_vars)
+    vector<int> last_step = find_last_uses(output_vars);
+
+    for (int var = 0; var < num_vars; ++var) {
+        assert(first_step[var] >= 0);
+        assert(first_step[var] <= last_step[var]);
+    }
+
+    // simulate the join and projection steps to populate step_vars and kept_cols
+    vector<vector<int>> joined_vars = simulate_joins_and_projections(first_step, last_step, output_vars);
+
+    // update the arg_map of every filter to use columns (in the joined table) instead of variables
+    update_filter_arg_maps(filter_atoms, joined_vars);
+    update_filter_arg_maps(eq_filters, joined_vars);
+}
+
+vector<int> Query::add_atoms(const vector<Atom> &atoms) {
+
+    int step = 0;
+    vector<int> first_step(num_vars, -1);  // step at which each variable is added
+    for (const Atom &atom : atoms) {
+        // equality atom
+        if (atom.get_name() == "=") {
+            add_equality_atom(atom);
+            if (statically_unsatisfiable) {
+                return first_step;
+            }
+            continue;
+        }
+
+        // nullary atom
+        if (atom.get_arguments().size() == 0) {
+            nullary_atoms.emplace_back(atom.get_predicate_symbol_idx(), atom.is_negated());
+            continue;
+        }
+
+        // non-nullary, non-equality atom
+        const Relation &rel = (*static_relations)[atom.get_predicate_symbol_idx()];
         bool ground = true;
         for (const Argument &arg : atom.get_arguments()) {
             if (!arg.is_constant()) {
@@ -44,8 +96,10 @@ Query::Query(const vector<Atom> &atoms, const vector<Atom> &equality_atoms,
                 // static ground atom
                 if (static_ground_atom_violated(atom, rel)) {
                     statically_unsatisfiable = true;
-                    return;
-                } // if it is satisfied, discard the atom
+                    return first_step;
+                } else {
+                    // if it is satisfied, do nothing (just discard the atom)
+                }
             } else {
                 // non-static ground atom are special filter atoms that are checked
                 // before computing any joins
@@ -54,19 +108,20 @@ Query::Query(const vector<Atom> &atoms, const vector<Atom> &equality_atoms,
             continue;
         }
 
+        // non-ground atom
         if (atom.is_negated()) {
             // all negated atoms are filter atoms
             filter_atoms.push_back(compile_filter_atom(atom, rel));
             continue;
         }
 
-        // positive, non-ground atom: continue building tuple_idx and first_step
+        // positive, non-ground atom: continue building join/filter_atoms and first_step
         SelectionPattern pattern = compile_selection_pattern(atom);
         bool new_vars = false;
         for (int var : pattern.vars) {
-            if (!utils::contains(tuple_idx, var)) {
-                tuple_idx.push_back(var);
-                first_step.push_back(join_step);
+            assert(0 <= var && var < num_vars);
+            if (first_step[var] == -1) {
+                first_step[var] = step;
                 new_vars = true;
             }
         }
@@ -75,10 +130,10 @@ Query::Query(const vector<Atom> &atoms, const vector<Atom> &equality_atoms,
             JoinAtom join_atom = compile_join_atom(pattern, rel);
             if (join_atom.is_static && join_atom.precompiled.tuples.empty()) {
                 statically_unsatisfiable = true;
-                return;
+                return first_step;
             }
             join_atoms.push_back(join_atom);
-            ++join_step;
+            ++step;
         } else {
             // atom is used as a filter over the existing variables
             // TODO: taking into account type information of all atoms, we could maybe
@@ -87,106 +142,168 @@ Query::Query(const vector<Atom> &atoms, const vector<Atom> &equality_atoms,
         }
     }
 
-    for (const Atom &atom : equality_atoms) {
-        const vector<Argument> &args = atom.get_arguments();
-        assert(args.size() == 2);
-        if (args[0].is_constant() && args[1].is_constant()) {
-            // ground equality atom
-            if (ground_eq_atom_violated(atom)) {
-                statically_unsatisfiable = true;
-                return;
-            } // if it is satisfied, discard the atom
-        } else {
-            // non-ground equality atoms are always (static) filter atoms
-            eq_filters.push_back(
-                compile_filter_atom(atom, (*static_relations)[atom.get_predicate_symbol_idx()]));
-        }
-    }
-
-    // update arg_map and join_step for every filter atom, based on the final tuple_idx and first_step
-    for (FilterAtom &atom : filter_atoms) {
-        update_filter_atom(atom, tuple_idx, first_step);
-    }
-    for (FilterAtom &atom: eq_filters) {
-        update_filter_atom(atom, tuple_idx, first_step);
-    }
-
+    return first_step;
 }
 
-// TODO: for semi-naive evaluation, add a "Delta" argument
-Table Query::evaluate(const vector<Relation> &relations, const vector<bool> &nullary_relations) const {
-
-    if (statically_unsatisfiable) {
-        return Table::EMPTY_TABLE();
+void Query::add_equality_atom(const Atom &atom) {
+    const vector<Argument> &args = atom.get_arguments();
+    assert(args.size() == 2);
+    if (args[0].is_constant() && args[1].is_constant()) {
+        // ground equality atom
+        if (ground_eq_atom_violated(atom)) {
+            statically_unsatisfiable = true;
+            return;
+        } // if it is satisfied, discard the atom
+    } else {
+        // non-ground equality atoms are always (static) filter atoms
+        eq_filters.push_back(
+            compile_filter_atom(atom, (*static_relations)[atom.get_predicate_symbol_idx()]));
     }
+}
 
-    // for nullary atoms, check if they are satisfied in nullary_data
-    for (const auto [pred_idx, negated] : nullary_atoms) {
-        if (nullary_relations[pred_idx] == negated) {
-            return Table::EMPTY_TABLE();
+void Query::add_nullary_atoms(const vector<bool> &nullary_positive_atoms,
+    const vector<bool> &nullary_negated_atoms)
+{
+    // Nullary atoms could be static, because the translator does not eliminate them.
+    // Here, we have to treat them as non-static, because they are not present in static_relations
+    // (nor in task.get_static_info()).
+    // TODO: fix this in the translator and parser
+    for (size_t i = 0; i < nullary_positive_atoms.size(); ++i) {
+        if (nullary_positive_atoms[i]) {
+            nullary_atoms.emplace_back(i, false);
+        }
+        if (nullary_negated_atoms[i]) {
+            nullary_atoms.emplace_back(i, true);
         }
     }
+}
 
-    // handle ground atoms first via lookups to avoid joins with single-tuple relations
-    // (these ground atoms cannot be static)
-    for (const GroundFilter &filter : ground_atoms) {
-        const Relation &rel = relations[filter.predicate_idx];
-        bool present = (rel.tuples.find(filter.tuple) != rel.tuples.end());
-        if (present == filter.negated) {
-            return Table::EMPTY_TABLE();
-        }
-    }
-
-    if (join_atoms.size() == 0) {
-        // special case: no join atoms (i.e., a ground query)
-        // -> return "unit" table with a single, empty tuple (not empty table)
-        Table unit;
-        unit.tuples.emplace_back();
-        return unit;
-    }
-
-
-    // cheaply check if any of the relevant fluent tables is empty
-    for (const JoinAtom &atom : join_atoms) {
-        if (!atom.is_static && relations[atom.pattern.predicate_idx].tuples.empty()) {
-            return Table::EMPTY_TABLE();
-        }
-    }
-
-    Table working_table;
-    for (size_t join_step = 0; join_step < join_atoms.size(); ++join_step) {
-        const JoinAtom &atom = join_atoms[join_step];
-        Table fluent; // owner of the current table if it is not static 
-        const Table *table = &atom.precompiled;
-        if (!atom.is_static) {
-            fluent = select_tuples(relations[atom.pattern.predicate_idx], atom.pattern);
-            table = &fluent;
-        }
-        if (table->tuples.empty()) {
-            return Table::EMPTY_TABLE();
-        }
-
-        if (join_step == 0) {
-            if (atom.is_static) {
-                working_table = *table;
-            } else {
-                // avoids a copy operation if first atom is not static
-                working_table = std::move(fluent);
+void Query::update_filter_steps(vector<FilterAtom> &atoms, const vector<int> &first_step) {
+    for (FilterAtom &atom : atoms) {
+        for (size_t i = 0; i < atom.arg_map.size(); i++) {
+            int var = atom.arg_map[i];
+            if (var >= 0) {
+                assert(var < first_step.size());
+                assert(first_step[var] >= 0);
+                if (atom.step < first_step[var]) {
+                    // the atom's step is the first step at which all its variables are in
+                    // the joined table -> maximum over the variables' first_steps
+                    atom.step = first_step[var];
+                }
             }
-        } else {
-            hash_join(working_table, *table);
-        }
-        filter_eq(working_table, join_step);
-        filter(working_table, join_step, relations);
-
-        if (working_table.tuples.empty()) {
-            return Table::EMPTY_TABLE();
         }
     }
+}
 
-    assert(working_table.tuple_index == tuple_idx);
+vector<int> Query::find_last_uses(const vector<int> &output_vars) const {
+    vector<int> last_step(num_vars, -1);
+    for (size_t step = 0; step < join_atoms.size(); ++step) {
+        for (int var : join_atoms[step].pattern.vars) {
+            last_step[var] = step;
+        }
+    }
+    for (const FilterAtom &filter : filter_atoms) {
+        for (int term : filter.arg_map) {
+            if (term >= 0) {
+                if (last_step[term] < filter.step) {
+                    last_step[term] = filter.step;
+                }
+            }
+        }
+    }
+    for (const FilterAtom &filter : eq_filters) {
+        for (int term : filter.arg_map) {
+            if (term >= 0) {
+                if (last_step[term] < filter.step) {
+                    last_step[term] = filter.step;
+                }
+            }
+        }
+    }
+    for (int var : output_vars) {
+        // never drop output variables
+        last_step[var] = join_atoms.size();
+    }
+    return last_step;
+}
 
-    return working_table;
+vector<vector<int>> Query::simulate_joins_and_projections(
+    const vector<int> &first_step, const vector<int> &last_step,
+    const vector<int> &output_vars)
+{
+    vector<vector<int>> joined_vars;
+    int n = join_atoms.size();
+    for (int step = 0; step < n; ++step) {
+        // compute joined_vars[step]
+        if (step == 0) {
+            // initially, there are no variables
+            joined_vars.push_back({});
+        } else {
+            // initialize join vars with the result of the previous step
+            joined_vars.push_back(step_vars[step-1]);
+        }
+        for (int var : join_atoms[step].pattern.vars) {
+            if (first_step[var] == step) {
+                joined_vars[step].push_back(var);
+            } else {
+                assert(utils::contains(step_vars[step-1], var));
+            }
+        }
+
+        if (step < n-1) {
+            // compute kept_cols[step]
+            kept_cols.push_back({});
+            for (size_t col = 0; col < joined_vars[step].size(); ++col) {
+                if (last_step[joined_vars[step][col]] > step) {
+                    kept_cols[step].push_back(col);
+                }
+            }
+
+            // compute step_vars[step] (after projection)
+            step_vars.push_back({});
+            for (int col : kept_cols[step]) {
+                step_vars[step].push_back(joined_vars[step][col]);
+            }
+
+            step_deduplicate.push_back(step_vars[step].size() < joined_vars[step].size());
+        } else {
+            // for step == n-1, we need to ensure that step_vars == output_vars
+            vector<bool> used_cols(joined_vars[step].size(), false);
+            kept_cols.push_back({});
+            for (int var: output_vars) {
+                int col = utils::index_of(joined_vars[step], var);
+                assert(col != -1);
+                used_cols[col] = true;
+                kept_cols[step].push_back(col);
+            }
+
+            step_vars.push_back(output_vars);
+
+            step_deduplicate.push_back(false);
+            for (bool used : used_cols) {
+                if (!used) {
+                    step_deduplicate[step] = true;
+                }
+            }
+        }
+    }
+    return joined_vars;
+}
+
+void Query::update_filter_arg_maps(vector<FilterAtom> &atoms,
+    const vector<vector<int>> &joined_vars)
+{
+    for (FilterAtom &atom : atoms) {
+        for (size_t i = 0; i < atom.arg_map.size(); i++) {
+            int var = atom.arg_map[i];
+            if (var >= 0) {
+                // if the argument is a variable, point instead to the column it comes from
+                int var_idx = utils::index_of(joined_vars[atom.step], var);
+                assert(var_idx != -1);
+                atom.arg_map[i] = var_idx;
+            }
+        }
+    }
 }
 
 Query::SelectionPattern Query::compile_selection_pattern(const Atom &a) {
@@ -212,7 +329,7 @@ Query::SelectionPattern Query::compile_selection_pattern(const Atom &a) {
     return pattern;
 }
 
-Table Query::select_tuples(const Relation &rel, const SelectionPattern &pattern) {
+Table Query::select_project_where(const Relation &rel, const SelectionPattern &pattern) {
     Table table;
     table.tuple_index = pattern.vars;
     for (const GroundAtom &t : rel.tuples) {
@@ -233,15 +350,40 @@ Table Query::select_tuples(const Relation &rel, const SelectionPattern &pattern)
             }
         }
         if (!ok) continue;
-
-        Table::tuple_t projected_tuple;
-        projected_tuple.reserve(pattern.project.size());
-        for (int pos : pattern.project) {
-            projected_tuple.push_back(t[pos]);
-        }
-        table.tuples.push_back(std::move(projected_tuple));
+    
+        table.tuples.push_back(select_project(t, pattern.project));
     }
     return table;
+}
+
+Table::tuple_t Query::select_project(const Table::tuple_t &tuple, const vector<int> &cols) {
+    Table::tuple_t projected_tuple;
+    projected_tuple.reserve(cols.size());
+    for (int pos : cols) {
+        projected_tuple.push_back(tuple[pos]);
+    }
+    return projected_tuple;
+}
+
+void Query::select_project(vector<Table::tuple_t> &tuples, const vector<int> &cols, bool deduplicate) {
+    for (Table::tuple_t &tuple : tuples) {
+        Table::tuple_t new_tuple = select_project(tuple, cols);
+        tuple = std::move(new_tuple);
+    }
+    if (deduplicate) {
+        phmap::flat_hash_set<Table::tuple_t, TupleHash> seen;
+        seen.reserve(tuples.size());
+        size_t unique_tuples = 0;
+        for (size_t i = 0; i < tuples.size(); ++i) {
+            if (seen.insert(tuples[i]).second) {
+                if (i != unique_tuples) {
+                    tuples[unique_tuples] = std::move(tuples[i]);
+                }
+                ++unique_tuples;
+            }
+        }
+        tuples.erase(tuples.begin() + unique_tuples, tuples.end());
+    }
 }
 
 Query::JoinAtom Query::compile_join_atom(const SelectionPattern &pattern, const Relation &rel) {
@@ -249,7 +391,7 @@ Query::JoinAtom Query::compile_join_atom(const SelectionPattern &pattern, const 
     compiled_atom.pattern = pattern;
     compiled_atom.is_static = !rel.tuples.empty();
     if (compiled_atom.is_static) {
-        compiled_atom.precompiled = select_tuples(rel, compiled_atom.pattern);
+        compiled_atom.precompiled = select_project_where(rel, compiled_atom.pattern);
     }
     return compiled_atom;
 }
@@ -298,20 +440,90 @@ bool Query::ground_eq_atom_violated(const Atom &atom) {
     return equal == atom.is_negated(); // atom is not satisfied
 }
 
-void Query::update_filter_atom(FilterAtom &atom, const vector<int> &tuple_idx, const vector<int> &first_step) {
-    for (size_t i = 0; i < atom.arg_map.size(); i++) {
-        if (atom.arg_map[i] >= 0) {
-            // if the argument is a variable, point instead to the column it comes from
-            int var_idx = utils::index_of(tuple_idx, atom.arg_map[i]);
-            assert(var_idx != -1);
-            atom.arg_map[i] = var_idx;
-            if (atom.join_step < first_step[var_idx]) {
-                // the join_step is the first step at which all variables of the filter atom
-                // are present in the join table
-                atom.join_step = first_step[var_idx];
-            }
+// TODO: for semi-naive evaluation, add a "Delta" argument
+Table Query::evaluate(const vector<Relation> &relations, const vector<bool> &nullary_relations) const {
+
+    if (statically_unsatisfiable) {
+        return Table::EMPTY_TABLE();
+    }
+
+    // for nullary atoms, check if they are satisfied in nullary_data
+    for (const auto [pred_idx, negated] : nullary_atoms) {
+        if (nullary_relations[pred_idx] == negated) {
+            return Table::EMPTY_TABLE();
         }
     }
+
+    // handle ground atoms first via lookups to avoid joins with single-tuple relations
+    // (these ground atoms cannot be static)
+    for (const GroundFilter &filter : ground_atoms) {
+        const Relation &rel = relations[filter.predicate_idx];
+        bool present = (rel.tuples.find(filter.tuple) != rel.tuples.end());
+        if (present == filter.negated) {
+            return Table::EMPTY_TABLE();
+        }
+    }
+
+    if (join_atoms.size() == 0) {
+        // special case: no join atoms (i.e., a ground query)
+        // -> return "unit" table with a single, empty tuple (not empty table)
+        Table unit;
+        unit.tuples.emplace_back();
+        return unit;
+    }
+
+    // quickly check if any of the relevant fluent tables is empty
+    for (const JoinAtom &atom : join_atoms) {
+        if (!atom.is_static && relations[atom.pattern.predicate_idx].tuples.empty()) {
+            return Table::EMPTY_TABLE();
+        }
+    }
+
+    Table working_table;
+    for (size_t step = 0; step < join_atoms.size(); ++step) {
+        const JoinAtom &atom = join_atoms[step];
+        Table fluent; // owner of the current table if it is not static 
+        const Table *table = &atom.precompiled;
+        if (!atom.is_static) {
+            fluent = select_project_where(relations[atom.pattern.predicate_idx], atom.pattern);
+            table = &fluent;
+        }
+        if (table->tuples.empty()) {
+            return Table::EMPTY_TABLE();
+        }
+
+        if (step == 0) {
+            if (atom.is_static) {
+                working_table = *table;
+            } else {
+                // avoids a copy operation if first atom is not static
+                working_table = std::move(fluent);
+            }
+        } else {
+            hash_join(working_table, *table);
+        }
+        filter_eq(working_table, step);
+        filter(working_table, step, relations);
+
+        if (working_table.tuples.empty()) {
+            return Table::EMPTY_TABLE();
+        }
+
+#ifndef NDEBUG
+        // check if the pre-computed table layout matches working_table
+        for (size_t i = 0; i < kept_cols[step].size(); ++i) {
+            assert(working_table.tuple_index[kept_cols[step][i]] == step_vars[step][i]);
+        }
+#endif
+
+        if (working_table.tuple_index != step_vars[step]) {
+            // project away unnecessary variables, or just rearrange the variables (in the last step)
+            select_project(working_table.tuples, kept_cols[step], step_deduplicate[step]);
+            working_table.tuple_index = step_vars[step];
+        }
+    }
+
+    return working_table;
 }
 
 template <class Pred>
@@ -320,9 +532,9 @@ void Query::discard_tuples(vector<Table::tuple_t> &v, Pred p) {
 }
 
 // TODO: join filter and filter_eq to do only one pass over working_table and apply all filters per tuple?
-void Query::filter(Table &working_table, int join_step, const vector<Relation> &relations) const {
+void Query::filter(Table &working_table, int step, const vector<Relation> &relations) const {
     for (const FilterAtom &filter : filter_atoms) {
-        if (filter.join_step != join_step) {
+        if (filter.step != step) {
             // the filter has already been applied or cannot be applied yet
             continue;
         }
@@ -352,14 +564,15 @@ void Query::filter(Table &working_table, int join_step, const vector<Relation> &
     }
 }
 
-void Query::filter_eq(Table &working_table, int join_step) const {
+void Query::filter_eq(Table &working_table, int step) const {
     for (const FilterAtom &filter : eq_filters) {
-        if (filter.join_step != join_step) {
+        if (filter.step != step) {
             // the filter has already been applied or cannot be applied yet
             continue;
         }
 
         // we can assume that the filter is not ground, since that case was handled during precompilation
+        assert(filter.arg_map[0] >= 0 || filter.arg_map[1] >= 0);
         if (filter.arg_map[0] < 0 || filter.arg_map[1] < 0) {
             // one argument is a constant, the other a variable
             int const_idx = -1;

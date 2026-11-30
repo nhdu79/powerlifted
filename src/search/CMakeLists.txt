@@ -63,6 +63,7 @@ set(CORE_SOURCES
         utils.cc)
 
 set(DATABASE_SOURCES
+        axiom_evaluator.cc
         database/hash_join.cc
         database/hash_semi_join.cc
         database/project.cc

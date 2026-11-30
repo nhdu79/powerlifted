@@ -555,7 +555,7 @@ bool parse_complements(Task &task, int number_complements)
         }
         complements[complement] = complemented;
     }
-    task.set_lowerbound_complements(move(complements));
+    task.set_lowerbound_complements(std::move(complements));
     return true;
 }
 
@@ -588,7 +588,7 @@ bool parse_ontology(Task &task)
         cerr << "Malformed ONTOLOGY section" << endl;
         return false;
     }
-    task.set_ontology(move(ontology));
+    task.set_ontology(std::move(ontology));
     return true;
 }
 
@@ -655,12 +655,12 @@ bool parse_konclude_queries(Task &task, int number_queries)
             return false;
         }
         if (is_query) {
-            ontology.query_predicate_queries[mko.predicate] = move(mko.cqs);
+            ontology.query_predicate_queries[mko.predicate] = std::move(mko.cqs);
         } else {
-            ontology.mko_queries.push_back(move(mko));
+            ontology.mko_queries.push_back(std::move(mko));
         }
     }
-    task.set_ontology(move(ontology));
+    task.set_ontology(std::move(ontology));
     return true;
 }
 

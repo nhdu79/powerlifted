@@ -1,11 +1,13 @@
 #include "task.h"
 
 #include "datalog/disjunctive_existential_program.h"
+#include "utils/collections.h"
 
 #include <cassert>
 #include <iostream>
 #include <utility>
 #include <vector>
+#include <algorithm>
 
 using namespace std;
 
@@ -133,6 +135,16 @@ void Task::initialize_action_schemas(std::vector<ActionSchema> &&action_list)
 void Task::initialize_axiom_schemas(std::vector<AxiomSchema> &&axiom_list)
 {
     axiom_schemas = std::move(axiom_list);
+    is_derived.resize(predicates.size(), false);
+    for (const AxiomSchema &a : axiom_schemas) {
+        int pred = a.get_head().get_predicate_symbol_idx();
+        derived_predicates.push_back(pred);
+        is_derived[pred] = true;
+    }
+    sort(derived_predicates.begin(), derived_predicates.end());
+    derived_predicates.erase(
+        unique(derived_predicates.begin(), derived_predicates.end()),
+        derived_predicates.end());
 }
 
 bool Task::is_goal(const DBState &state) const

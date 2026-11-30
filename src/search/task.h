@@ -103,6 +103,8 @@ class Task {
 
     std::vector<ActionSchema> action_schemas;
     std::vector<AxiomSchema> axiom_schemas;
+    std::vector<int> derived_predicates;
+    std::vector<bool> is_derived;
     GoalCondition goal;
     bool object_creation = false;
     // The ontology's rules, read by the parser (both empty without an
@@ -221,6 +223,18 @@ public:
 
     const ActionSchema& get_action_schema_by_index(int i) const {
         return action_schemas[i];
+    }
+
+    const std::vector<AxiomSchema>& get_axiom_schemas() const {
+        return axiom_schemas;
+    }
+
+    const std::vector<int>& get_derived_predicates() const {
+        return derived_predicates;
+    }
+
+    const std::vector<bool>& get_is_derived() const {
+        return is_derived;
     }
 
     size_t get_number_action_schemas() const {

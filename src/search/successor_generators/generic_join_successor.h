@@ -61,14 +61,17 @@ public:
                                const ActionSchema& action,
                                const DBState &state) override;
 
-
     std::vector<LiftedOperatorId> get_applicable_actions(
             const ActionSchema &action, const DBState &state) override;
 
     std::vector<LiftedOperatorId> get_applicable_actions(
             const std::vector<ActionSchema> &action, const DBState &state) override;
+    
+    const AxiomEvaluator &get_axiom_evaluator() override {
+        throw std::runtime_error("Axioms are not supported by GenericJoinSuccessor and its descendants");
+    }
 
-    const GroundAtom tuple_to_atom(const std::vector<int> &tuple,
+    const GroundAtom tuple_to_atom(const GroundAtom &tuple,
                                    const Atom &eff,
                                    const std::unordered_map<int, int> &new_objs);
 
@@ -118,7 +121,7 @@ protected:
     static void order_tuple_by_free_variable_order(const std::vector<int> &free_var_indices,
                                             const std::vector<int> &map_indices_to_position,
                                             const GroundAtom &tuple_with_const,
-                                            std::vector<int> &ordered_tuple) ;
+                                            GroundAtom &ordered_tuple) ;
 
     static bool is_trivially_inapplicable(const DBState &state, const ActionSchema &action) ;
 
@@ -130,7 +133,7 @@ protected:
                                      std::unordered_map<int, int> new_objs) ;
 
     void apply_lifted_action_effects(const ActionSchema &action,
-                                     const std::vector<int> &tuple,
+                                     const GroundAtom &tuple,
                                      std::vector<Relation> &new_relation,
                                      std::unordered_map<int, int> new_objs);
 
@@ -164,15 +167,6 @@ public:
 
     //! A set of tables with all static info precompiled for faster access at runtime
     std::vector<Table> precompiled_db;
-
-    // all negated preconditions (except =), static or not
-    std::vector<Atom> negated_precondition;
-
-    // vectors containing all constants in the precondition's arguments, and -1 for each variable
-    std::vector<std::vector<int>> negated_constants;
-
-    // indicates which negated preconditions are static
-    std::vector<bool> negated_static;
 };
 
 #endif //SEARCH_GENERIC_JOIN_SUCCESSOR_H

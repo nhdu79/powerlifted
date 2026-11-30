@@ -60,7 +60,7 @@ def add_conditions_to_actions(task, graph):
 
         for effect in action.effects:
             effect.condition.collect_objects(objects)
-        objects.update(arg for arg in effect.literal.args if arg[0] != "?")
+            objects.update(arg for arg in effect.literal.args if arg[0] != "?")
 
         if objects:
             type_by_obj_name = {x.name: x.type_name for x in task.objects}

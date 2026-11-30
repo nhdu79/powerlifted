@@ -132,8 +132,6 @@ public:
         std::cout << "Total number of rules: " << rules.size() << std::endl;
     }
 
-    std::vector<int> extract_variable_instantiation_from_rule(int head) const;
-
     int get_number_of_facts() const;
 
     void output_atom(const DatalogAtom &atom) const;

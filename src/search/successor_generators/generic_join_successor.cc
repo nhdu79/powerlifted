@@ -189,11 +189,31 @@ GenericJoinSuccessor::precompile_action_data(const std::vector<ActionSchema>& ac
 PrecompiledActionData GenericJoinSuccessor::precompile_action_data(const ActionSchema& action) {
     PrecompiledActionData data;
 
+    for (const ConditionalEffect &ce : action.get_effects()) {
+        if (ce.get_condition().size() > 0 || ce.get_equality_condition().size() > 0) {
+            throw std::runtime_error("Effect conditions are not supported");
+        }
+        for (size_t i = 0; i < ce.get_positive_nullary_cond().size(); ++i) {
+            if (ce.get_positive_nullary_cond()[i] || ce.get_negative_nullary_cond()[i] || ce.get_positive_nullary_mko_cond()[i] || ce.get_negative_nullary_mko_cond()[i]) {
+                throw std::runtime_error("Effect conditions are not supported");
+            }
+        }
+    }
+
     data.is_ground = action.get_parameters().empty();
     if (data.is_ground) return data; // We won't need anything from this action
 
+    for (size_t i = 0; i < action.get_positive_nullary_mko_precond().size(); ++i) {
+        if (action.get_negative_nullary_mko_precond()[i] || action.get_positive_nullary_mko_precond()[i]) {
+            throw std::runtime_error("MKO atoms are not supported");
+        }
+    }
 
     for (const Atom &p : action.get_precondition()) {
+        if (p.is_mko()) {
+            throw std::runtime_error("MKO atoms are not supported");
+        }
+
         bool is_ineq = (p.get_name() == "=");
         if (p.is_negated() and !is_ineq) {
             throw std::runtime_error("Actions with negated preconditions not supported yet");
@@ -365,11 +385,12 @@ DBState GenericJoinSuccessor::generate_successor(
 void GenericJoinSuccessor::order_tuple_by_free_variable_order(const vector<int> &free_var_indices,
                                                             const vector<int> &map_indices_to_position,
                                                             const Table::tuple_t &tuple_with_const,
-                                                            vector<int> &ordered_tuple) {
+                                                            GroundAtom &ordered_tuple) {
     for (size_t i = 0; i < free_var_indices.size(); ++i) {
         ordered_tuple[free_var_indices[i]] = tuple_with_const[map_indices_to_position[i]];
     }
 }
+
 void GenericJoinSuccessor::compute_map_indices_to_table_positions(const Table &instantiations,
                                                                 vector<int> &free_var_indices,
                                                                 vector<int> &map_indices_to_position) {
@@ -380,6 +401,7 @@ void GenericJoinSuccessor::compute_map_indices_to_table_positions(const Table &i
         }
     }
 }
+
 bool GenericJoinSuccessor::is_trivially_inapplicable(const DBState &state, const ActionSchema &action) {
     const auto& positive_precond = action.get_positive_nullary_precond();
     const auto& negative_precond = action.get_negative_nullary_precond();
@@ -392,6 +414,7 @@ bool GenericJoinSuccessor::is_trivially_inapplicable(const DBState &state, const
     }
     return false;
 }
+
 void GenericJoinSuccessor::apply_nullary_effects(const ActionSchema &action,
                                                vector<bool> &new_nullary_atoms)
 {
@@ -399,64 +422,74 @@ void GenericJoinSuccessor::apply_nullary_effects(const ActionSchema &action,
      * Loop over positive and negative nullary effects and apply them accordingly
      * to the state.
      */
-    for (size_t i = 0; i < action.get_negative_nullary_effects().size(); ++i) {
-        if (action.get_negative_nullary_effects()[i])
-            new_nullary_atoms[i] = false;
-    }
-    for (size_t i = 0; i < action.get_positive_nullary_effects().size(); ++i) {
-        if (action.get_positive_nullary_effects()[i]) {
-            new_nullary_atoms[i] = true;
-            add_to_added_atoms(i, GroundAtom());
+    for (const ConditionalEffect &ce : action.get_effects()) {
+        const Atom &effect = ce.get_effect();
+        if (effect.get_arguments().size() == 0) {
+            int pred_idx = effect.get_predicate_symbol_idx();
+            if (effect.is_negated()) {
+                new_nullary_atoms[pred_idx] = false;
+            } else {
+                new_nullary_atoms[pred_idx] = true;
+                add_to_added_atoms(pred_idx, GroundAtom());
+            }
         }
     }
 }
+
 void GenericJoinSuccessor::apply_ground_action_effects(const ActionSchema &action,
                                                        vector<Relation> &new_relation,
                                                        std::unordered_map<int, int> new_objs)
 {
-    for (const Atom &eff : action.get_effects()) {
-        GroundAtom ga;
-        for (const Argument &a : eff.get_arguments()) {
-            // Create ground atom for each effect given the instantiation
-            if (a.is_constant())
-                ga.push_back(a.get_index());
-            else
-                ga.push_back(new_objs.at(a.get_index()));
-        }
-        assert(eff.get_predicate_symbol_idx() == new_relation[eff.get_predicate_symbol_idx()].predicate_symbol);
-        if (eff.is_negated()) {
-            // If ground effect is negated, remove it from relation
-            new_relation[eff.get_predicate_symbol_idx()].tuples.erase(ga);
-        }
-        else {
-            // If ground effect is not in the state, we add it
-            new_relation[eff.get_predicate_symbol_idx()].tuples.insert(ga);
-            add_to_added_atoms(eff.get_predicate_symbol_idx(), ga);
+    for (const ConditionalEffect &ce : action.get_effects()) {
+        const Atom &eff = ce.get_effect();
+        if (eff.get_arguments().size() > 0) {
+            GroundAtom ga;
+            for (const Argument &a : eff.get_arguments()) {
+                // Create ground atom for each effect given the instantiation
+                if (a.is_constant())
+                    ga.push_back(a.get_index());
+                else
+                    ga.push_back(new_objs.at(a.get_index()));
+            }
+            assert(eff.get_predicate_symbol_idx() == new_relation[eff.get_predicate_symbol_idx()].predicate_symbol);
+            if (eff.is_negated()) {
+                // If ground effect is negated, remove it from relation
+                new_relation[eff.get_predicate_symbol_idx()].tuples.erase(ga);
+            }
+            else {
+                // If ground effect is not in the state, we add it
+                new_relation[eff.get_predicate_symbol_idx()].tuples.insert(ga);
+                add_to_added_atoms(eff.get_predicate_symbol_idx(), ga);
 
+            }
         }
     }
 }
+
 void GenericJoinSuccessor::apply_lifted_action_effects(const ActionSchema &action,
-                                                       const vector<int> &tuple,
+                                                       const GroundAtom &tuple,
                                                        vector<Relation> &new_relation,
                                                        unordered_map<int, int> new_objs)
 {
-    for (const Atom &eff : action.get_effects()) {
-        GroundAtom ga = GenericJoinSuccessor::tuple_to_atom(tuple, eff, new_objs);
-        assert(eff.get_predicate_symbol_idx() == new_relation[eff.get_predicate_symbol_idx()].predicate_symbol);
-        if (eff.is_negated()) {
-            // Remove from relation
-            new_relation[eff.get_predicate_symbol_idx()].tuples.erase(ga);
-        }
-        else {
-            int predicate_symbol_idx = eff.get_predicate_symbol_idx();
-            // tuples is an unordered_set, so insert() both adds the atom and
-            // tells us (via .second) whether it was new — no need for a prior
-            // O(n) linear std::find over the set.
-            auto insertion = new_relation[predicate_symbol_idx].tuples.insert(ga);
-            if (insertion.second) {
-                // Ground atom was not already in the state: record it as added.
-                add_to_added_atoms(predicate_symbol_idx, ga);
+    for (const ConditionalEffect &ce : action.get_effects()) {
+        const Atom &eff = ce.get_effect();
+        if (eff.get_arguments().size() > 0) {
+            GroundAtom ga = tuple_to_atom(tuple, eff, new_objs);
+            assert(eff.get_predicate_symbol_idx() == new_relation[eff.get_predicate_symbol_idx()].predicate_symbol);
+            if (eff.is_negated()) {
+                // Remove from relation
+                new_relation[eff.get_predicate_symbol_idx()].tuples.erase(ga);
+            }
+            else {
+                int predicate_symbol_idx = eff.get_predicate_symbol_idx();
+                // tuples is an unordered_set, so insert() both adds the atom and
+                // tells us (via .second) whether it was new — no need for a prior
+                // O(n) linear std::find over the set.
+                auto insertion = new_relation[predicate_symbol_idx].tuples.insert(ga);
+                if (insertion.second) {
+                    // Ground atom was not already in the state: record it as added.
+                    add_to_added_atoms(predicate_symbol_idx, ga);
+                }
             }
         }
     }
@@ -492,7 +525,7 @@ std::vector<LiftedOperatorId> GenericJoinSuccessor::get_applicable_actions(
 
     if (action.is_ground()) {
         if (is_ground_action_applicable(action, state)) {
-            applicable.emplace_back(action.get_index(), vector<int>(), new_objs);
+            applicable.emplace_back(action.get_index(), GroundAtom(), new_objs);
         }
         return applicable;
     }
@@ -508,7 +541,8 @@ std::vector<LiftedOperatorId> GenericJoinSuccessor::get_applicable_actions(
         instantiations, free_var_indices, map_indices_to_position);
 
     for (const auto &tuple_with_const : instantiations.tuples) {
-        vector<int> ordered_tuple(free_var_indices.size());
+        GroundAtom ordered_tuple;
+        ordered_tuple.resize(free_var_indices.size());
         order_tuple_by_free_variable_order(
             free_var_indices, map_indices_to_position, tuple_with_const, ordered_tuple);
         applicable.emplace_back(action.get_index(), std::move(ordered_tuple), new_objs);
@@ -538,7 +572,7 @@ std::vector<LiftedOperatorId> GenericJoinSuccessor::get_applicable_actions(
  * argument is a constant or not. If it is, then we simply pass the constant value; otherwise we use
  *    the instantiation that we found.
  */
-const GroundAtom GenericJoinSuccessor::tuple_to_atom(const vector<int> &tuple,
+const GroundAtom GenericJoinSuccessor::tuple_to_atom(const GroundAtom &tuple,
                                                      const Atom &eff,
                                                      const unordered_map<int, int> &new_objs)
 {

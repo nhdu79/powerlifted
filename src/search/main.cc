@@ -5,6 +5,7 @@
 #include "parser.h"
 #include "plan_manager.h"
 #include "task.h"
+#include "axiom_evaluator.h"
 
 #include "datalog/disjunctive_existential_program.h"
 
@@ -148,6 +149,11 @@ int main(int argc, char *argv[])
     std::unique_ptr<Heuristic> heuristic(HeuristicFactory::create(opt, task));
     std::unique_ptr<SuccessorGenerator> sgen(
         SuccessorGeneratorFactory::create(opt.get_successor_generator(), opt.get_seed(), task));
+
+    // apply axioms to the initial state
+    if (task.get_axiom_schemas().size() > 0) {
+        sgen->get_axiom_evaluator().apply(task.initial_state);
+    }
 
     PlanManager::set_plan_filename(opt.get_plan_file());
 

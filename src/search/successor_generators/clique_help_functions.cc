@@ -16,7 +16,7 @@ bool literal_holds(const LiftedOperatorId &op,
                     relation_instance.push_back(argument.get_index());
                 }
                 else {
-                    relation_instance.push_back(operator_instantiation.at(argument.get_index()));
+                    relation_instance.push_back(operator_instantiation[argument.get_index()]);
                 }
             }
 

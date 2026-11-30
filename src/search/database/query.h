@@ -14,7 +14,22 @@ public:
         const std::vector<Atom> &equality_atoms,
         const std::vector<bool> &nullary_positive_atoms,
         const std::vector<bool> &nullary_negated_atoms,
+        int num_vars,
+        const std::vector<int> &output_vars,
         const std::vector<Relation> &static_relations);
+
+    Query(const std::vector<Atom> &atoms,
+        const std::vector<Atom> &equality_atoms,
+        int num_vars,
+        const std::vector<int> &output_vars,
+        const std::vector<Relation> &static_relations
+    ) : Query(atoms, equality_atoms, {}, {}, num_vars, output_vars, static_relations) {}
+
+    Query(const std::vector<Atom> &atoms,
+        int num_vars,
+        const std::vector<int> &output_vars,
+        const std::vector<Relation> &static_relations
+    ) : Query(atoms, {}, {}, {}, num_vars, output_vars, static_relations) {}
 
     // TODO: for semi-naive evaluation, add a "Delta" argument
     Table evaluate(const std::vector<Relation> &relations,
@@ -27,7 +42,7 @@ private:
         std::vector<std::pair<int, int>> const_checks;  // (position, object index)
         std::vector<std::pair<int, int>> eq_checks;     // (position, first occurrence of same var)
         std::vector<int> project;                       // first position of each var
-        std::vector<int> vars;                          // final variable indices (-> tuple_index)
+        std::vector<int> vars;                          // final variable indices (joined into step_vars)
     };
 
     struct JoinAtom {
@@ -40,9 +55,9 @@ private:
         int predicate_idx;
         bool negated;
         bool is_static;
-        int join_step = -1;        // step in the join program at which the filter becomes applicable
+        int step = -1;        // step in the join program at which the filter becomes applicable (before projection)
         std::vector<int> arg_map;  // per position:
-                                   //  for variables, the source column (>= 0) in the joined table
+                                   //  for variables, stores the source column (>= 0) in the joined table at `step` (before projection)
                                    //  for constants with index c, stores -c-1
     };
 
@@ -73,15 +88,47 @@ private:
     // ground =-atoms are removed by precompilation
     std::vector<FilterAtom> eq_filters;
 
-    // pre-computed tuple_idx of the final joined table
-    std::vector<int> tuple_idx;
+    // the total number of variables in the query (from 0 to num_vars-1)
+    int num_vars;
+
+    // column layout of all intermediate joined+projected tables, indexed by step
+    std::vector<std::vector<int>> step_vars;
+
+    // for each column of the projected table, its position in the joined table, indexed by step
+    std::vector<std::vector<int>> kept_cols;
+
+    // whether a projection step drops a variable, which may require deduplication
+    std::vector<bool> step_deduplicate;
 
     // a reference to the static relations, used for filtering
     const std::vector<Relation> *static_relations = nullptr;
 
+    std::vector<int> add_atoms(const std::vector<Atom> &atoms);
+
+    void add_equality_atom(const Atom &atom);
+
+    void add_nullary_atoms(const std::vector<bool> &nullary_positive_atoms,
+        const std::vector<bool> &nullary_negated_atoms);
+
+    static void update_filter_steps(std::vector<FilterAtom> &atoms,
+        const std::vector<int> &first_step);
+    
+    std::vector<int> find_last_uses(const std::vector<int> &output_vars) const;
+
+    std::vector<std::vector<int>> simulate_joins_and_projections(
+        const std::vector<int> &first_step, const std::vector<int> &last_step,
+        const std::vector<int> &output_vars);
+
+    static void update_filter_arg_maps(std::vector<FilterAtom> &atoms,
+        const std::vector<std::vector<int>> &joined_vars);
+
     static SelectionPattern compile_selection_pattern(const Atom &a);
 
-    static Table select_tuples(const Relation &rel, const SelectionPattern &pattern);
+    static Table select_project_where(const Relation &rel, const SelectionPattern &pattern);
+
+    static Table::tuple_t select_project(const Table::tuple_t &tuple, const std::vector<int> &cols);
+
+    static void select_project(std::vector<Table::tuple_t> &tuples, const std::vector<int> &cols, bool deduplicate);
 
     static JoinAtom compile_join_atom(const SelectionPattern &pattern, const Relation &rel);
 
@@ -93,9 +140,6 @@ private:
 
     static bool ground_eq_atom_violated(const Atom &atom);
 
-    static void update_filter_atom(FilterAtom &atom, const std::vector<int> &tuple_idx,
-        const std::vector<int> &first_step);
-    
     template <class Pred>
     static void discard_tuples(std::vector<Table::tuple_t> &v, Pred p);
 

@@ -76,6 +76,11 @@ public:
         f = h;
     }
 
+    void mark_as_dead_end() {
+        status = SearchNode::Status::DEAD_END;
+        h = UNSOLVABLE_STATE;
+    }
+
     void close() {
         assert(status == SearchNode::Status::OPEN);
         status = SearchNode::Status::CLOSED;

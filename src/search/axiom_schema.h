@@ -24,6 +24,10 @@ public:
         return index;
     }
 
+    int get_layer() const {
+        return layer;
+    }
+
     const std::vector<Parameter> &get_parameters() const {
         return parameters;
     }

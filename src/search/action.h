@@ -1,6 +1,8 @@
 #ifndef SEARCH_ACTION_H
 #define SEARCH_ACTION_H
 
+#include "structures.h"
+
 #include <cassert>
 #include <unordered_map>
 #include <utility>
@@ -17,13 +19,13 @@
 
 class LiftedOperatorId {
     int index;
-    std::vector<int> instantiation;
+    GroundAtom instantiation;
     std::unordered_map<int, int> fresh_vars;
 
 public:
     static const LiftedOperatorId no_operator;
 
-    LiftedOperatorId(int index, std::vector<int> &&instantiation, std::unordered_map<int, int> fresh_vars)
+    LiftedOperatorId(int index, GroundAtom &&instantiation, std::unordered_map<int, int> fresh_vars)
         : index(index), instantiation(std::move(instantiation)), fresh_vars(fresh_vars)
     {}
 
@@ -34,7 +36,7 @@ public:
         return index;
     }
 
-    const std::vector<int>& get_instantiation() const {
+    const GroundAtom& get_instantiation() const {
         return instantiation;
     }
 

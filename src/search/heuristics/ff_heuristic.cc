@@ -11,15 +11,16 @@ using namespace std;
 
 class FFAnnotation : public datalog::Annotation {
     int rule_schema;
+    int num_params;
     std::vector<GroundAction> &pi_ff;
 
 public:
-    FFAnnotation(int rule_schema, std::vector<GroundAction> &pi_ff) : rule_schema(rule_schema),
-                                                                      pi_ff(pi_ff) {}
+    FFAnnotation(int rule_schema, int num_params, std::vector<GroundAction> &pi_ff)
+        : rule_schema(rule_schema), num_params(num_params), pi_ff(pi_ff) {}
 
     void execute(int head,
                  const datalog::Datalog &datalog) override {
-        std::vector<int> parameters = datalog.extract_variable_instantiation_from_rule(head);
+        std::vector<int> parameters = datalog.extract_variable_instantiation_from_rule(head, num_params);
 
         GroundAction a(make_pair(rule_schema, parameters));
         pi_ff.push_back(a);
@@ -76,7 +77,10 @@ datalog::AnnotationGenerator FFHeuristic::get_annotation_generator() {
         // TODO Replace this check with enum
         if (action_schema_id < 0)
             return nullptr;
-        return make_unique<FFAnnotation>(action_schema_id, pi_ff);
+        return make_unique<FFAnnotation>(
+            action_schema_id,
+            task.get_action_schema_by_index(action_schema_id).get_num_external_parameters(),
+            pi_ff);
     };
     return annotation_generator;
 }

@@ -58,7 +58,8 @@ void print_plan(const std::vector<LiftedOperatorId>& plan, const Task &task) {
         total_plan_cost += action.get_cost();
         total_plan_length += 1;
         plan_file << total_plan_length << ": (" << action.get_name() << " ";
-        for (const int obj : a.get_instantiation()) {
+        for (int p = 0; p < action.get_num_external_parameters(); ++p) {
+            int obj = a.get_instantiation()[p];
             if (obj < int(task.objects.size()))
                 plan_file << task.objects[obj].get_name() << " ";
             else

@@ -14,6 +14,7 @@ class ActionSchema {
     std::string name;
     int index;
     int cost;
+    // first external parameters, the rest are internal ones (existentially quantified)
     int num_external_parameters;
     std::vector<Parameter> parameters;
     std::vector<FreshVariable> fresh_variables;
@@ -68,42 +69,18 @@ public:
         return fresh_variables;
     }
 
+    int get_num_external_parameters() const {
+        return num_external_parameters;
+    }
+
     const std::vector<Atom> &get_precondition() const {
         return precondition;
     }
 
-
-    // TODO GR: This is what we actually want but it won't work with the rest of
-    // the code, so we (wrongly and inefficently) discard the effect
-    // conditions.
-    // const std::vector<ConditionalEffect> &get_effects() const {
-    //    return effects;
-    //}
-    const std::vector<Atom> get_effects() const {
-        std::vector<Atom> effs;
-        for (auto e: effects) 
-          effs.push_back(e.get_effect());
-        return effs;
+    const std::vector<ConditionalEffect> &get_effects() const {
+       return effects;
     }
    
-    // TODO GR: This is a very expensive stub for no such effects.
-    // We do not handle nullary effects specially anymore, so this method should
-    // no longer be used and be removed.
-    // I only added it so that the intermediate code compiles.
-    const std::vector<bool> get_positive_nullary_effects() const {
-        std::vector<bool> positive_nul_eff(positive_nullary_precond.size(), false);
-        return positive_nul_eff;
-    }
-   
-    // TODO GR: This is a very expensive stub for no such effects.
-    // We do not handle nullary effects specially anymore, so this method should
-    // no longer be used and be removed. 
-    // I only added it so that the intermediate code compiles.
-    const std::vector<bool> get_negative_nullary_effects() const {
-        std::vector<bool> negative(positive_nullary_precond.size(), false);
-        return negative;
-    }
-
     const std::vector<Atom> &get_equality_precondition() const {
         return equality_precondition;
     }

@@ -13,15 +13,22 @@
 
 using namespace std;
 
-GenericNegationJoinSuccessorGenerator::GenericNegationJoinSuccessorGenerator(const Task &task) {
-    queries.reserve(task.get_action_schemas().size());
-    for (const ActionSchema &a: task.get_action_schemas()) {
-        queries.emplace_back(
+GenericNegationJoinSuccessorGenerator::GenericNegationJoinSuccessorGenerator(const Task &task) : axiom_evaluator(task) {
+    precondition_queries.reserve(task.get_action_schemas().size());
+    for (const ActionSchema &a : task.get_action_schemas()) {
+        vector<int> output_vars;
+        for (int i = 0; i < a.get_num_external_parameters(); ++i) {
+            output_vars.push_back(i);
+        }
+        precondition_queries.emplace_back(
             a.get_precondition(),
             a.get_equality_precondition(),
             a.get_positive_nullary_precond(),
             a.get_negative_nullary_precond(),
-            task.get_static_info().get_relations());
+            a.get_parameters().size(),
+            output_vars,
+            task.get_static_info().get_relations()
+        );
     }
 }
 
@@ -30,75 +37,94 @@ DBState GenericNegationJoinSuccessorGenerator::generate_successor(
     const ActionSchema& action,
     const DBState &state) {
 
-
-    // ************************************************************************
-    // TODO:
-    // * Support conditional effects by checking effect conditions here
-    // * For "forall" effects, use Query.evaluate - If we don't want to support
-    //   "forall", we can skip this.
-    // ************************************************************************
-
-
     added_atoms.clear();
-    vector<bool> new_nullary_atoms(state.get_nullary_atoms());
-    vector<Relation> new_relation(state.get_relations());
-    apply_nullary_effects(action, new_nullary_atoms);
-    apply_action_effects(action, op.get_instantiation(),
+    vector<bool> new_nullary_atoms = axiom_evaluator.copy_nullary_atoms(state);
+    vector<Relation> new_relation = axiom_evaluator.copy_relations(state);
+    apply_effects(action, op.get_instantiation(), state, new_nullary_atoms,
         new_relation, op.get_fresh_vars_mapping());
 
-    // ************************************************************************
-    // TODO:
-    // * Compute extended state by applying all axioms
-    // * Evaluate axiom bodies using Query.evaluate
-    // * Remove old Relations for derived predicates first
-    // ************************************************************************
+    DBState new_state = DBState(
+        std::move(new_relation),
+        std::move(new_nullary_atoms),
+        state.get_number_objects()+action.get_fresh_variables().size());
+    
+    axiom_evaluator.apply(new_state);
 
-
-    return DBState(std::move(new_relation), std::move(new_nullary_atoms), state.get_number_objects()+action.get_fresh_variables().size());
+    return new_state;
 }
 
-void GenericNegationJoinSuccessorGenerator::apply_nullary_effects(const ActionSchema &action,
-                                               vector<bool> &new_nullary_atoms)
+void GenericNegationJoinSuccessorGenerator::apply_effects(const ActionSchema &action,
+    const GroundAtom &tuple, const DBState &state, vector<bool> &new_nullary_atoms,
+    vector<Relation> &new_relation, const unordered_map<int, int> &new_objs)
 {
-    /*
-     * Loop over positive and negative nullary effects and apply them accordingly
-     * to the state.
-     */
-    for (size_t i = 0; i < action.get_negative_nullary_effects().size(); ++i) {
-        if (action.get_negative_nullary_effects()[i])
-            new_nullary_atoms[i] = false;
-    }
-    for (size_t i = 0; i < action.get_positive_nullary_effects().size(); ++i) {
-        if (action.get_positive_nullary_effects()[i]) {
-            new_nullary_atoms[i] = true;
-            add_to_added_atoms(i, GroundAtom());
-        }
-    }
-}
-
-void GenericNegationJoinSuccessorGenerator::apply_action_effects(const ActionSchema &action,
-    const vector<int> &tuple, vector<Relation> &new_relation,
-    const unordered_map<int, int> &new_objs)
-{
-    for (const Atom &eff : action.get_effects()) {
-        GroundAtom ga = tuple_to_atom(tuple, eff, new_objs);
-        assert(eff.get_predicate_symbol_idx() == new_relation[eff.get_predicate_symbol_idx()].predicate_symbol);
-        if (eff.is_negated()) {
-            // Remove from relation
-            new_relation[eff.get_predicate_symbol_idx()].tuples.erase(ga);
-        }
-        else {
-            int predicate_symbol_idx = eff.get_predicate_symbol_idx();
-            // tuples is an unordered_set, so insert() both adds the atom and
-            // tells us (via .second) whether it was new — no need for a prior
-            // O(n) linear std::find over the set.
-            auto insertion = new_relation[predicate_symbol_idx].tuples.insert(ga);
-            if (insertion.second) {
-                // Ground atom was not already in the state: record it as added.
-                add_to_added_atoms(predicate_symbol_idx, ga);
+    for (const ConditionalEffect &ce: action.get_effects()) {
+        if (is_applicable(ce, tuple, state, new_objs)) {
+            const Atom &effect = ce.get_effect();
+            if (effect.get_arguments().size() == 0) {
+                int pred_idx = effect.get_predicate_symbol_idx();
+                if (effect.is_negated()) {
+                    new_nullary_atoms[pred_idx] = false;
+                } else {
+                    new_nullary_atoms[pred_idx] = true;
+                    add_to_added_atoms(pred_idx, GroundAtom());
+                }
+            } else { // non-nullary effect atom
+                GroundAtom ga = instantiate(effect, tuple, new_objs);
+                int predicate_symbol_idx = effect.get_predicate_symbol_idx();
+                assert(predicate_symbol_idx == new_relation[predicate_symbol_idx].predicate_symbol);
+                if (effect.is_negated()) {
+                    // Remove from relation
+                    new_relation[predicate_symbol_idx].tuples.erase(ga);
+                }
+                else {
+                    // tuples is an unordered_set, so insert() both adds the atom and
+                    // tells us (via .second) whether it was new — no need for a prior
+                    // O(n) linear std::find over the set.
+                    auto insertion = new_relation[predicate_symbol_idx].tuples.insert(ga);
+                    if (insertion.second) {
+                        // Ground atom was not already in the state: record it as added.
+                        add_to_added_atoms(predicate_symbol_idx, ga);
+                    }
+                }
             }
         }
     }
+}
+
+// TODO: check (nullary and non-nullary) mko conditions!
+// TODO (later): support quantified variables in effect conditions via Query class
+bool GenericNegationJoinSuccessorGenerator::is_applicable(
+    const ConditionalEffect &ce, const GroundAtom &tuple, const DBState &state,
+    const unordered_map<int, int> &new_objs)
+{
+    for (size_t i = 0; i < ce.get_positive_nullary_cond().size(); ++i) {
+        if (ce.get_positive_nullary_cond()[i]) {
+            if (!state.get_nullary_atoms()[i]) {
+                return false;
+            }
+        }
+        if (ce.get_negative_nullary_cond()[i]) {
+            if (state.get_nullary_atoms()[i]) {
+                return false;
+            }
+        }
+    }
+    for (const Atom &cond : ce.get_condition()) {
+        const GroundAtom &ga = instantiate(cond, tuple, new_objs);
+        const auto &tuples = state.get_relations()[cond.get_predicate_symbol_idx()].tuples;
+        bool present = (tuples.find(ga) != tuples.end());
+        if (present == cond.is_negated()) {
+            return false;
+        }
+    }
+    for (const Atom &cond : ce.get_equality_condition()) {
+        const GroundAtom &ga = instantiate(cond, tuple, new_objs);
+        bool equal = ga[0] == ga[1];
+        if (equal == cond.is_negated()) {
+            return false;
+        }
+    }
+    return true;
 }
 
 void GenericNegationJoinSuccessorGenerator::append_applicable_actions(
@@ -110,20 +136,11 @@ void GenericNegationJoinSuccessorGenerator::append_applicable_actions(
         new_objs[arg.get_index()] = new_obj_idx++;
     }
 
-    const Query &q = queries[action.get_index()];
+    const Query &q = precondition_queries[action.get_index()];
     Table instantiations = q.evaluate(state.get_relations(), state.get_nullary_atoms());
 
-    // reorder the tuples according to the original variable indices
-    for (const GroundAtom &tuple : instantiations.tuples) {
-        vector<int> ordered_tuple(action.get_parameters().size(), -1);
-        for (size_t i = 0; i < instantiations.tuple_index.size(); ++i) {
-            ordered_tuple[instantiations.tuple_index[i]] = tuple[i];
-        }
-
-        // all parameters should have values, unless a parameter does not occur in any atom
-        assert(all_of(ordered_tuple.begin(), ordered_tuple.end(), [](int c) { return c != -1; }));
-
-        applicable.emplace_back(action.get_index(), std::move(ordered_tuple), new_objs);
+    for (GroundAtom &tuple : instantiations.tuples) {
+        applicable.emplace_back(action.get_index(), std::move(tuple), new_objs);
     }
 }
 
@@ -146,16 +163,15 @@ std::vector<LiftedOperatorId> GenericNegationJoinSuccessorGenerator::get_applica
 }
 
 /**
- *    This action generates the ground atom produced by an atomic effect given an instantiation of
+ *    This action generates the ground atom produced by an atomic effect/condition given an instantiation of
  *    its parameters.
  *
  *    @details First, we rearrange the indices. Then, we create the atom based on whether the
  * argument is a constant or not. If it is, then we simply pass the constant value; otherwise we use
  *    the instantiation that we found.
  */
-GroundAtom GenericNegationJoinSuccessorGenerator::tuple_to_atom(const vector<int> &tuple,
-                                                     const Atom &eff,
-                                                     const unordered_map<int, int> &new_objs)
+GroundAtom GenericNegationJoinSuccessorGenerator::instantiate(
+    const Atom &eff, const GroundAtom &tuple, const unordered_map<int, int> &new_objs)
 {
     GroundAtom ground_atom;
     ground_atom.reserve(eff.get_arguments().size());
