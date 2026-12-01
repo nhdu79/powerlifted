@@ -221,6 +221,26 @@ NEGATION_PLAN_TESTS = [
         'configs': [('bfs', 'blind', 'join_neg'),
                     ('gbfs', 'blind', 'join_neg')],
     },
+    {
+        # IPC 2004 philosophers: explicit derived predicates (several rules per
+        # head, axiom layers 0-2, a nullary axiom head), derived goal atoms.
+        'instance': 'domains/philosophers/p01-phil2.pddl',
+        'label': 'philosophers-p01',
+        'cost': 18,
+        'validate': True,
+        'configs': [('bfs', 'blind', 'join_neg'),
+                    ('gbfs', 'blind', 'join_neg')],
+    },
+    {
+        # Conditional effects: conditions evaluated in the old state, nullary and
+        # negated conditions, conditional deletes, a derived predicate as condition.
+        'instance': 'domains/conditional-effects/prob01.pddl',
+        'label': 'conditional-effects-prob01',
+        'cost': 4,
+        'validate': True,
+        'configs': [('bfs', 'blind', 'join_neg'),
+                    ('gbfs', 'blind', 'join_neg')],
+    },
 ] + [
     {
         'instance': 'domains/negation/cases/{}.pddl'.format(case),
