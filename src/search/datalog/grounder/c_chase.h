@@ -70,9 +70,11 @@ public:
 
     bool chase(std::vector<Fact> &lower_bound, std::vector<Fact> &negated_lower_bound, CChaseMode mode, bool stop_on_bot);
     
-    const std::vector<Fact> upper_bound_query(std::vector<Fact> &lower_bound, std::vector<Fact> &negated_lower_bound);
+    std::vector<Fact> upper_bound_query(std::vector<Fact> &lower_bound, std::vector<Fact> &negated_lower_bound);
 
     bool upper_bound_bottom_query(std::vector<Fact> &lower_bound, std::vector<Fact> &negated_lower_bound);
+
+    std::vector<Fact> lower_bound_query(std::vector<Fact> &facts);
 
     void print_statistics() {
         std::cout << program.get_number_of_facts() << " final number of facts" << std::endl;

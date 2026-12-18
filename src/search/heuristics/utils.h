@@ -15,6 +15,6 @@ datalog::Datalog initialize_datalog(const Task &task,
                                     const DatalogTransformationOptions &opts,
                                     int grounder_type = datalog::H_ADD);
 
-std::vector<datalog::Fact> get_datalog_facts_from_state(const DBState &s, const Task &task);
+std::vector<datalog::Fact> get_datalog_facts_from_state(const DBState &s);
 
 #endif //SEARCH_HEURISTICS_UTILS_H_

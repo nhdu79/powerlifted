@@ -70,14 +70,6 @@ bool parse(Task &task, const ifstream &in)
     task.create_empty_initial_state(task.predicates.size(), number_objects);
     parse_initial_state(task, initial_state_size);
     
-
-    // ************************************************************************
-    // TODO:
-    // * Apply axioms to initial state (maybe a separate part for derived
-    //   predicates?)
-    // ************************************************************************
-
-
     int goal_size;
     cin >> canary >> goal_size;
     if (not is_next_section_correct(canary, "GOAL")) {
@@ -102,13 +94,22 @@ bool parse(Task &task, const ifstream &in)
     cout << "Total number of axioms: " << number_axiom_schemas << endl;
     number_mko_atoms += parse_axiom_schemas(task, number_axiom_schemas);
 
+    if (number_mko_atoms > 0) {
+        cerr << "Warning: the task has " << number_mko_atoms
+             << " mko atoms, which the search does not evaluate w.r.t. the "
+                "lowerbound rules yet: non-nullary ones are evaluated on the "
+                "state, nullary ones are ignored."
+             << endl;
+    }
+
     int number_lowerbound_rules;
     cin >> canary >> number_lowerbound_rules;
     if (not is_next_section_correct(canary, "LOWERBOUND-RULES")) {
         return false;
     }
     cout << "Total number of lowerbound rules: " << number_lowerbound_rules << endl;
-    task.set_lowerbound_program(parse_rules(task, canary, number_lowerbound_rules));
+    unique_ptr<datalog::DisjunctiveExistentialProgram> lowerbound_program = parse_rules(task, canary, number_lowerbound_rules);
+    task.get_ontology().lowerbound_program = std::move(lowerbound_program);
 
     int number_complements;
     cin >> canary >> number_complements;
@@ -126,7 +127,8 @@ bool parse(Task &task, const ifstream &in)
         return false;
     }
     cout << "Total number of upperbound rules: " << number_upperbound_rules << endl;
-    task.set_upperbound_program(parse_rules(task, canary, number_upperbound_rules));
+    unique_ptr<datalog::DisjunctiveExistentialProgram> upperbound_program = parse_rules(task, canary, number_upperbound_rules);
+    task.get_ontology().upperbound_program = std::move(upperbound_program);
 
     int has_ontology;
     cin >> canary >> has_ontology;
@@ -154,14 +156,6 @@ bool parse(Task &task, const ifstream &in)
     }
     if (number_konclude_queries > 0) {
         cout << "Mko queries in SPARQL for Konclude: " << number_konclude_queries << endl;
-    }
-
-    if (number_mko_atoms > 0) {
-        cerr << "Warning: the task has " << number_mko_atoms
-             << " mko atoms, which the search does not evaluate w.r.t. the "
-                "lowerbound rules yet: non-nullary ones are evaluated on the "
-                "state, nullary ones are ignored."
-             << endl;
     }
 
     return true;
@@ -555,13 +549,13 @@ bool parse_complements(Task &task, int number_complements)
         }
         complements[complement] = complemented;
     }
-    task.set_lowerbound_complements(std::move(complements));
+    task.get_ontology().lowerbound_complements = std::move(complements);
     return true;
 }
 
 bool parse_ontology(Task &task)
 {
-    TaskOntology ontology;
+    TaskOntology &ontology = task.get_ontology();
     // The path is a line of its own, as it may contain spaces.
     cin >> ws;
     getline(cin, ontology.path);
@@ -588,13 +582,12 @@ bool parse_ontology(Task &task)
         cerr << "Malformed ONTOLOGY section" << endl;
         return false;
     }
-    task.set_ontology(std::move(ontology));
     return true;
 }
 
 bool parse_konclude_queries(Task &task, int number_queries)
 {
-    TaskOntology ontology = task.get_ontology();
+    TaskOntology &ontology = task.get_ontology();
     for (int i = 0; i < number_queries; ++i) {
         string canary, name;
         OntologyMediatedQuery mko;
@@ -652,7 +645,6 @@ bool parse_konclude_queries(Task &task, int number_queries)
         }
         ontology.mko_queries.push_back(std::move(mko));
     }
-    task.set_ontology(std::move(ontology));
     return true;
 }
 

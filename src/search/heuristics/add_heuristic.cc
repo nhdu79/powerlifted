@@ -18,7 +18,7 @@ datalog::AnnotationGenerator AdditiveHeuristic::get_annotation_generator() {
 int AdditiveHeuristic::compute_heuristic(const DBState &s, const Task &task) {
     if (task.is_goal((s))) return 0;
 
-    std::vector<datalog::Fact> state_facts = get_datalog_facts_from_state(s, task);
+    std::vector<datalog::Fact> state_facts = get_datalog_facts_from_state(s);
 
     int h = grounder.ground(datalog, state_facts, datalog.get_goal_atom_idx());
     //grounder.print_statistics(datalog);

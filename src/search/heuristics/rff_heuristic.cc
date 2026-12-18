@@ -39,7 +39,7 @@ int RFFHeuristic::compute_heuristic(const DBState &s, const Task &task) {
 
     rff_cost = 0; // resets rff_cost
 
-    std::vector<datalog::Fact> state_facts = get_datalog_facts_from_state(s, task);
+    std::vector<datalog::Fact> state_facts = get_datalog_facts_from_state(s);
 
     int h_add = grounder.ground(datalog, state_facts, datalog.get_goal_atom_idx());
 

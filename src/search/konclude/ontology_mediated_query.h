@@ -6,6 +6,11 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include <memory>
+
+namespace datalog {
+class DisjunctiveExistentialProgram;
+}
 
 /**
  * @brief The task predicates that are ontology classes (unary) or object
@@ -42,6 +47,30 @@ struct OntologyMediatedQuery {
     // occurrence); variable i is the answer variable x<i>.
     std::vector<Argument> arguments;
     std::vector<SparqlConjunctiveQuery> cqs;
+};
+
+/**
+ * @brief The task's ontology (the .lifted file's ONTOLOGY section) and the
+ * queries of its mko atoms (the KONCLUDE-QUERIES section).
+ * Also stores the lower and upper approximating programs.
+ */
+struct TaskOntology {
+    // The normalized ontology in OWL functional syntax; empty if the
+    // translator wrote none.
+    std::string path;
+    OntologyVocabulary vocabulary;
+    // One per mko atom up to the names of its variables, QUERY<i> atoms
+    // included; an mko without a translation isn't listed.
+    std::vector<OntologyMediatedQuery> mko_queries;
+    // The ontology's rules, read by the parser (both empty without an
+    // ontology): the lowerbound (Clipper's rewriting) and the upperbound
+    // (Table 1 rules, equality axioms and UNA rules).
+    std::unique_ptr<datalog::DisjunctiveExistentialProgram> lowerbound_program;
+    std::unique_ptr<datalog::DisjunctiveExistentialProgram> upperbound_program;
+    // Complement predicate index -> index of the predicate it complements:
+    // the fresh complement concepts the lowerbound rules use (empty without
+    // an ontology).
+    std::unordered_map<int, int> lowerbound_complements;
 };
 
 #endif  // SEARCH_KONCLUDE_ONTOLOGY_MEDIATED_QUERY_H

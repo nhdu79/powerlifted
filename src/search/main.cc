@@ -60,9 +60,9 @@ int main(int argc, char *argv[])
 
     if (opt.get_print_rules()) {
         cout << "LOWERBOUND-RULES" << endl;
-        task.get_lowerbound_program().output_rules();
+        task.get_ontology().lowerbound_program->output_rules();
         cout << "UPPERBOUND-RULES" << endl;
-        task.get_upperbound_program().output_rules();
+        task.get_ontology().upperbound_program->output_rules();
         cout << "END-RULES" << endl;
         exit_with(utils::ExitCode::SUCCESS);
     }

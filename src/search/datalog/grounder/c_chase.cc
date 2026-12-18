@@ -30,7 +30,6 @@ void CChase::check_and_add_atom(const DisjunctiveExistentialRule &rule, int head
     // combines find() and insert() into one hash-iterate operation -- see weighted_grounder.cc
     // doesn't change reached_atoms if the new_fact is already present
     reached_atoms.lazy_emplace(instantiated_atom, [&](const auto &ctor) {
-        // TODO: EQ: this uses a syntactic equality check, so we may add facts P(a,b) and P(a,c) even though =(b,c) holds
         ctor(instantiated_atom);
         found = false;
     });
@@ -54,7 +53,6 @@ void CChase::check_and_add_atom(const DisjunctiveExistentialRule &rule, int head
                 int position = 0;
                 for (const Term &t : instantiation) {
                     if (t.is_object()) {
-                        // TODO: EQ: don't just check for syntactic equality here, but check the equality predicate =(x,y)
                         if (t.get_index() != other_args[position].get_index()) {
                             found = false;
                             break;
@@ -107,8 +105,6 @@ int CChase::choice_function(const std::vector<DatalogAtom> &effect, const std::v
     int max_dist_nonneg = std::numeric_limits<int>::min();
     int max_idx_nonneg;
     int atom_idx = 0;
-
-    // TODO: EQ: how to choose between multiple =(x,y) atoms?
 
     for (const DatalogAtom &atom : effect) {
         int predicate_idx = atom.get_predicate_index();
@@ -190,8 +186,6 @@ void CChase::check_and_add_disjunction(const DisjunctiveExistentialRule &rule, c
 }
 
 void CChase::create_rule_matcher() {
-    // TODO: EQ: adapt this for =(x,y) and \neq(x,y) atoms?
-
     // Loop over rule conditions
     for (const auto &rule : program.get_rules()) {
         int cond_idx = 0;
@@ -270,7 +264,6 @@ bool CChase::chase(std::vector<Fact> &lower_bound, std::vector<Fact> &negated_lo
         // inside the rule loop, where no fact is inserted during a single
         // project/join/product call.
         const Fact &popped_fact = program.get_fact_by_index(top_fact_index);
-        // TODO: EQ: "canonicalize" the fact to work only over representatives for =? -> maybe re-fetching (see below) already deals with this (if we canonicalize facts in-place)?
         // TODO: try to avoid processing facts multiple times -- implement proper seminaive evaluation? (also needed for "Datalog first" strategy)
         int predicate_index = popped_fact.get_predicate_index();
         for (const auto
@@ -284,7 +277,6 @@ bool CChase::chase(std::vector<Fact> &lower_bound, std::vector<Fact> &negated_lo
             rule.visit_body([&](auto& conditions) {
                 // Re-fetch current fact: a previous iteration may have grown (and moved) the fact vector.
                 const Fact &current_fact = program.get_fact_by_index(top_fact_index);
-                // TODO: EQ: rewrite all "instantiate" implementations to take care of inequality atoms \neq(x,y)? (=(x,y) should not occur in bodies)
                 conditions.instantiate(rule.get_effect_arguments(), rule.get_variable_position_map(), current_fact, position_in_the_body, aggregation_function,
                     [&](Arguments instantiation, int cost, Achievers ach) {
 
@@ -330,7 +322,7 @@ bool CChase::chase(std::vector<Fact> &lower_bound, std::vector<Fact> &negated_lo
     return bot_derived;
 }
 
-const std::vector<Fact> CChase::upper_bound_query(std::vector<Fact> &lower_bound, std::vector<Fact> &negated_lower_bound) {
+std::vector<Fact> CChase::upper_bound_query(std::vector<Fact> &lower_bound, std::vector<Fact> &negated_lower_bound) {
     // first run U_2, since that needs to be done in any case
     chase(lower_bound, negated_lower_bound, SPLIT, false);
     std::vector<Fact> u2_answers;
@@ -365,5 +357,16 @@ bool CChase::upper_bound_bottom_query(std::vector<Fact> &lower_bound, std::vecto
     return chase(lower_bound, negated_lower_bound, SPLIT, true) && chase(lower_bound, negated_lower_bound, CHOICE, true);
 }
 
+std::vector<Fact> CChase::lower_bound_query(std::vector<Fact> &facts) {
+    std::vector<Fact> nlbf{};
+    chase(facts, nlbf, SPLIT, false);
+    std::vector<Fact> answers;
+    for (const Fact &f : program.get_facts()) {
+        if (!program.is_auxiliary_fact(f)) {
+            answers.push_back(f);
+        }
+    }
+    return answers;
+}
 
 }

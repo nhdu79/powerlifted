@@ -9,31 +9,12 @@
 #include "predicate.h"
 #include "states/state.h"
 
-#include <cassert>
 #include <memory>
 #include <ostream>
 #include <string>
 #include <unordered_map>
 #include <utility>
 #include <vector>
-
-namespace datalog {
-class DisjunctiveExistentialProgram;
-}
-
-/**
- * @brief The task's ontology (the .lifted file's ONTOLOGY section) and the
- * queries of its mko atoms (the KONCLUDE-QUERIES section).
- */
-struct TaskOntology {
-    // The normalized ontology in OWL functional syntax; empty if the
-    // translator wrote none.
-    std::string path;
-    OntologyVocabulary vocabulary;
-    // One per mko atom up to the names of its variables, QUERY<i> atoms
-    // included; an mko without a translation isn't listed.
-    std::vector<OntologyMediatedQuery> mko_queries;
-};
 
 /**
  * @brief Represents the task, with all its objects, goals, action schemas, etc.
@@ -53,15 +34,6 @@ class Task {
     std::vector<bool> is_derived;
     GoalCondition goal;
     bool object_creation = false;
-    // The ontology's rules, read by the parser (both empty without an
-    // ontology): the lowerbound (Clipper's rewriting) and the upperbound
-    // (Table 1 rules, equality axioms and UNA rules).
-    std::unique_ptr<datalog::DisjunctiveExistentialProgram> lowerbound_program;
-    std::unique_ptr<datalog::DisjunctiveExistentialProgram> upperbound_program;
-    // Complement predicate index -> index of the predicate it complements:
-    // the fresh complement concepts the lowerbound rules use (empty without
-    // an ontology).
-    std::unordered_map<int, int> lowerbound_complements;
     TaskOntology ontology;
 
 public:
@@ -72,8 +44,8 @@ public:
     std::unordered_set<int> nullary_predicates;
     StaticInformation static_info;
 
-    // Both out of line: datalog::DisjunctiveExistentialProgram is incomplete
-    // here.
+    // The constructor and destructor must be defined in task.cc, since
+    // datalog::DisjunctiveExistentialProgram is incomplete here.
     Task(const std::string &domain_name, const std::string &task_name);
 
     ~Task();
@@ -125,29 +97,7 @@ public:
         return object_creation;
     }
 
-    void set_lowerbound_program(std::unique_ptr<datalog::DisjunctiveExistentialProgram> program);
-
-    void set_upperbound_program(std::unique_ptr<datalog::DisjunctiveExistentialProgram> program);
-
-    datalog::DisjunctiveExistentialProgram &get_lowerbound_program() const {
-        assert(lowerbound_program);
-        return *lowerbound_program;
-    }
-
-    datalog::DisjunctiveExistentialProgram &get_upperbound_program() const {
-        assert(upperbound_program);
-        return *upperbound_program;
-    }
-
-    void set_lowerbound_complements(std::unordered_map<int, int> complements) {
-        lowerbound_complements = std::move(complements);
-    }
-
-    const std::unordered_map<int, int> &get_lowerbound_complements() const {
-        return lowerbound_complements;
-    }
-
-    void set_ontology(TaskOntology o) { ontology = std::move(o); }
+    TaskOntology &get_ontology() { return ontology; }
 
     const TaskOntology &get_ontology() const { return ontology; }
 

@@ -29,7 +29,7 @@ datalog::Datalog initialize_datalog(const Task &task,
     return dl;
 }
 
-std::vector<datalog::Fact> get_datalog_facts_from_state(const DBState &s, const Task &task) {
+std::vector<datalog::Fact> get_datalog_facts_from_state(const DBState &s) {
     std::vector<datalog::Fact> facts;
     for (const auto &r: s.get_relations()) {
         for (const auto &tuple: r.tuples) {

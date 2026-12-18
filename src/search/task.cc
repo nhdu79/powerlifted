@@ -19,16 +19,6 @@ Task::Task(const string &domain_name, const string &task_name)
 
 Task::~Task() = default;
 
-void Task::set_lowerbound_program(unique_ptr<datalog::DisjunctiveExistentialProgram> program)
-{
-    lowerbound_program = std::move(program);
-}
-
-void Task::set_upperbound_program(unique_ptr<datalog::DisjunctiveExistentialProgram> program)
-{
-    upperbound_program = std::move(program);
-}
-
 void Task::add_predicate(
     string &name, int index, int arity, bool static_predicate, vector<int> &types)
 {
