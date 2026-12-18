@@ -329,8 +329,7 @@ int main(int argc, char *argv[]) {
     vector<Relation> relations = after_carol.get_relations();
     relations[has_member_index].tuples.erase(tuples(task, {{"blue", "star"}})[0]);
     vector<bool> nullary_atoms = after_carol.get_nullary_atoms();
-    DBState after_star(move(relations), move(nullary_atoms),
-                       after_carol.get_number_objects());
+    DBState after_star(move(relations), move(nullary_atoms));
     after_star.add_tuple(has_member_index, tuples(task, {{"red", "star"}})[0]);
     vector<GroundAtom> goal = tuples(task, {{"red", "bob"}, {"red", "carol"}});
     vector<GroundAtom> entailed;

@@ -67,7 +67,7 @@ bool parse(Task &task, const ifstream &in)
         return false;
     }
     cout << "Total number of atoms in the initial state: " << initial_state_size << endl;
-    task.create_empty_initial_state(task.predicates.size(), number_objects);
+    task.create_empty_initial_state(task.predicates.size());
     parse_initial_state(task, initial_state_size);
     
     int goal_size;
@@ -271,8 +271,6 @@ int parse_action_schemas(Task &task, int number_action_schemas)
             cin >> param_name >> index >> type;
             parameters.emplace_back(param_name, index, type);
         }
-        if (num_fresh_vars > 0)
-            task.flag_object_creation();
         for (int j = 0; j < num_fresh_vars; ++j) {
             string var_name;
             int index, type;
@@ -677,9 +675,6 @@ void parse_initial_state(Task &task, int initial_state_size)
 
 void parse_objects(Task &task, int number_objects)
 {
-    // Set number of objects
-    task.initial_state.set_number_objects(number_objects);
-
     for (int i = 0; i < number_objects; ++i) {
         string name;
         int index;

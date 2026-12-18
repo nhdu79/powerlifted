@@ -60,16 +60,9 @@ void print_plan(const std::vector<LiftedOperatorId>& plan, const Task &task) {
         plan_file << total_plan_length << ": (" << action.get_name() << " ";
         for (int p = 0; p < action.get_num_external_parameters(); ++p) {
             int obj = a.get_instantiation()[p];
-            if (obj < int(task.objects.size()))
-                plan_file << task.objects[obj].get_name() << " ";
-            else
-                plan_file << "@NEW-OBJ-" << obj << " ";
+            plan_file << task.objects[obj].get_name() << " ";
         }
-        plan_file << ") ;[created objects: ";
-        for (auto p : action.get_fresh_variables()) {
-            plan_file << p.get_name() << " -> " << "@NEW-OBJ-" << a.get_fresh_var_instantiation(p.get_index()) << ", ";
-        }
-        plan_file << "]\n";
+        plan_file << ")\n";
     }
     plan_file << "; cost = " << total_plan_cost << '\n';
     std::cout << "Total plan cost: " << total_plan_cost << std::endl;

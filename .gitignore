@@ -1,5 +1,7 @@
 # Untracked files
 .venv/
+.DS_Store
+.vscode/
 /*pddl
 *~
 *.pyc

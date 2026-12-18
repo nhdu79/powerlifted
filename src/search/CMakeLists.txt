@@ -66,7 +66,6 @@ set(DATABASE_SOURCES
         axiom_evaluator.cc
         database/hash_join.cc
         database/hash_semi_join.cc
-        database/project.cc
         database/table.cc
         database/utils.cc
         database/query.cc)
@@ -117,17 +116,8 @@ set(STATE_SOURCES
         states/state.cc)
 
 set(SUCCESSOR_GENERATOR_SOURCES
-        successor_generators/clique_bron_kerbosch.cc
-        successor_generators/clique_help_functions.cc
-        successor_generators/clique_successor_generator.cc
-        successor_generators/clique_successor_generator_apply.cc
-        successor_generators/full_reducer_successor_generator.cc
-        successor_generators/generic_join_successor.cc
         successor_generators/generic_negation_join_successor_generator.cc
-        successor_generators/ordered_join_successor.cc
-        successor_generators/random_successor.cc
-        successor_generators/successor_generator_factory.cc
-        successor_generators/yannakakis.cc)
+        successor_generators/successor_generator_factory.cc)
 
 set(KONCLUDE_SOURCES
         konclude/state_reasoner.cc)
@@ -137,8 +127,7 @@ set(UTIL_SOURCES
         utils/system.cc
         utils/system_unix.cc
         utils/system_windows.cc
-        utils/timer.cc
-        algorithms/kpkc.cc)
+        utils/timer.cc)
 
 add_executable(search
         main.cc

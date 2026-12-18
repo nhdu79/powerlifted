@@ -33,7 +33,6 @@ class Task {
     std::vector<int> derived_predicates;
     std::vector<bool> is_derived;
     GoalCondition goal;
-    bool object_creation = false;
     TaskOntology ontology;
 
 public:
@@ -66,7 +65,7 @@ public:
         return objects[index].get_name();
     }
 
-    void create_empty_initial_state(size_t number_predicates, int num_objects);
+    void create_empty_initial_state(size_t number_predicates);
 
     void create_goal_condition(std::vector<AtomicGoal> goals,
                                std::unordered_set<int> nullary_goals,
@@ -88,14 +87,6 @@ public:
     void dump_state(DBState s) const;
 
     void dump_goal();
-
-    void flag_object_creation() {
-        object_creation  = true;
-    }
-
-    bool has_object_creation() {
-        return object_creation;
-    }
 
     TaskOntology &get_ontology() { return ontology; }
 

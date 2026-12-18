@@ -15,7 +15,7 @@
 class Task;
 
 /**
- * Based on GenericJoinSuccessor, but supports negated atoms in conjunctions and
+ * Based on the old GenericJoinSuccessor, but supports negated atoms in conjunctions and
  * uses the generic Query class.
  */
 class GenericNegationJoinSuccessorGenerator : public SuccessorGenerator {
@@ -38,8 +38,7 @@ public:
     }
 
     static GroundAtom instantiate(const Atom &eff,
-        const GroundAtom &tuple,
-        const std::unordered_map<int, int> &new_objs);
+        const GroundAtom &tuple);
 
     const std::vector<std::pair<int, GroundAtom>> &get_added_atoms() const override {
         return added_atoms;
@@ -55,13 +54,11 @@ protected:
         const GroundAtom &tuple,
         const DBState &state,
         std::vector<bool> &new_nullary_atoms,
-        std::vector<Relation> &new_relation,
-        const std::unordered_map<int, int> &new_objs);
+        std::vector<Relation> &new_relation);
     
     bool is_applicable(const ConditionalEffect &ce,
         const GroundAtom &tuple,
-        const DBState &state,
-        const std::unordered_map<int, int> &new_objs);
+        const DBState &state);
 
     void append_applicable_actions(const ActionSchema &action,
                                    const DBState &state,

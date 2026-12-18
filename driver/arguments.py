@@ -30,14 +30,7 @@ EVALUATOR_CHOICES = ["blind",
                      "ff",
                      "rff"]
 
-SUCCESSOR_GENERATOR_CHOICES = ['yannakakis',
-                               'join',
-                               'join_neg',
-                               'random_join',
-                               'ordered_join',
-                               'full_reducer',
-                               'clique_bk',
-                               'clique_kckp']
+SUCCESSOR_GENERATOR_CHOICES = ['join']
 
 
 def parse_options():
@@ -69,7 +62,7 @@ def parse_options():
                         choices=EVALUATOR_CHOICES,
                         help='Heuristic to guide the search (ignore in case of blind search)')
     parser.add_argument('-g', '--generator', dest='generator', action='store',
-                        default='yannakakis', help='Successor generator method',
+                        default='join', help='Successor generator method',
                         choices=SUCCESSOR_GENERATOR_CHOICES)
     parser.add_argument('--iteration', action='append', default=None, type=str,
                         help='Pass a triple S,E,G,T corresponding to search ' \

@@ -5,8 +5,7 @@ solves tasks without grounding the full state space and instead reasons over
 relations, action schemas, and objects directly.
 
 The planner supports STRIPS with inequalities (for example,
-`(not (= ?x ?y))`), typed objects (for example, `?b - block`), and object
-creation effects (for example, `:new ?b - block`). It combines lifted
+`(not (= ?x ?y))`), typed objects (for example, `?b - block`), negated preconditions, conditional effects, and axioms. It combines lifted
 successor generation, delete-relaxation heuristics, and width-based search in a
 single code base for research and practical experiments.
 
@@ -80,7 +79,7 @@ Currently, the best configuration for satisficing planning (with respect to
 total coverage) is:
 
 ```bash
-./powerlifted.py [-d DOMAIN] -i INSTANCE -s alt-bfws1 -e ff -g yannakakis
+./powerlifted.py [-d DOMAIN] -i INSTANCE -s alt-bfws1 -e ff -g join
 ```
 
 These are also the default values for `-s`, `-e`, and `-g`. By default,
@@ -120,11 +119,6 @@ below).
 | Option         | Description                                                                              |
 |----------------|------------------------------------------------------------------------------------------|
 | `join`         | Join program using the predicate order given in the PDDL file                            |
-| `join_neg`     | Like `join`, but also supports negated preconditions                                     |
-| `random_join`  | Randomly ordered join program                                                            |
-| `ordered_join` | Join program ordered by predicate arity                                                  |
-| `full_reducer` | Full reducer for acyclic schemas; partial reducer + join for cyclic schemas              |
-| `yannakakis`   | Same as `full_reducer` but replaces the final join with Yannakakis' project-join program |
 
 ### Additional Options
 
@@ -149,34 +143,16 @@ You can use `--iteration` to chain multiple search algorithms on the same task:
 
 where `S` is a search algorithm, `E` is an evaluator, and `G` a successor
 generator. For example, to run Greedy Best-First Search with FF followed by
-Lazy Best-First Search with the additive heuristic (both using Yannakakis):
+Lazy Best-First Search with the additive heuristic (both using standard join order):
 
 ```bash
-./powerlifted.py -i INSTANCE --iteration gbfs,ff,yannakakis --iteration lazy,add,yannakakis
+./powerlifted.py -i INSTANCE --iteration gbfs,ff,join --iteration lazy,add,join
 ```
 
 Plans are numbered by iteration: the first iteration produces `plan.1`, the
 second `plan.2`, etc.
 
 Note that additional options are set globally for all iterations.
-
-## Object Creation
-
-Powerlifted supports **object creation** as part of action effects. The precise
-semantics are described in [5]. Currently, only a STRIPS-like fragment is
-supported where action effects have the following form:
-
-```
-:effect (:new (?o - some-type) (CONJ-EFFECT))
-```
-
-where `CONJ-EFFECT` is a conjunctive PDDL effect (e.g., `(and (p ?x ?y) (p ?y
-?o))`) in which `?o` occurs. The variable `?o` is instantiated with a fresh
-object that does not exist in the state where the (ground) action is applied.
-
-Not all features of the planner support object creation. See
-[this repository](https://github.com/abcorrea/object-creation-benchmarks)
-for domain examples.
 
 ## Running with Apptainer
 

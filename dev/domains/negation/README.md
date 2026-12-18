@@ -1,9 +1,6 @@
 # Negated Preconditions
 
-Small tasks with negated atoms in action preconditions. Only the `join_neg`
-successor generator (`GenericNegationJoinSuccessorGenerator`, based on the
-`Query` class in `src/search/database/query.{h,cc}`) supports them. The other
-generators abort with "Actions with negated preconditions not supported yet".
+Small tasks with negated atoms in action preconditions.
 
 Every task has a small reachable state space, so a bug makes the search
 terminate early (wrong cost, or no plan) instead of running forever.
@@ -16,7 +13,7 @@ terminate early (wrong cost, or no plan) instead of running forever.
 | `domain-neg.pddl`, `neg.pddl` | unsolvable (64 reachable states) | no test action produces a tuple that violates its precondition |
 | `cases/domain-aK.pddl`, `cases/aK.pddl` | solvable, cost 1 (`a7`: 2, `a13`: 3, `a14`: 5) | one test action each, so a failure points to a single case |
 
-`run-tests.py` runs all tasks with the `join_neg` generator:
+`run-tests.py` runs all tasks with the `join` generator:
 
 - `pos` with `bfs/blind` and `alt-bfws1/ff`, and with the heuristics
   `goalcount`, `add`, `hmax`, `ff` and `rff` (with `gbfs`) and `hmax` (with

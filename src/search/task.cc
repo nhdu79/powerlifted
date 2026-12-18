@@ -32,7 +32,7 @@ void Task::add_object(const string &name, int index, const vector<int> &types)
 
 void Task::add_type(const string &type_name) { type_names.push_back(type_name); }
 
-void Task::create_empty_initial_state(size_t number_predicates, int num_objects)
+void Task::create_empty_initial_state(size_t number_predicates)
 {
     /*
      * Creates one empty relation for every predicate of the task in the initial
@@ -47,11 +47,9 @@ void Task::create_empty_initial_state(size_t number_predicates, int num_objects)
         fluents.push_back(r);
     }
     initial_state = DBState(std::move(fluents),
-                            vector<bool>(predicates.size(), false),
-                            num_objects);
+                            vector<bool>(predicates.size(), false));
     static_info = StaticInformation(std::move(static_preds),
-                                    vector<bool>(predicates.size(), false),
-                                    num_objects);
+                                    vector<bool>(predicates.size(), false));
 }
 
 void Task::dump_state(DBState s) const

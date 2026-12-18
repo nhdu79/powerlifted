@@ -43,26 +43,9 @@ OPTIMAL_PLAN_COSTS = {'domains/airport/p05-airport2-p1.pddl': 21,
                       'domains/organic-synthesis/p05.pddl': 2}
 SEARCH_CONFIGS = ['bfs', 'gbfs']
 HEURISTIC_CONFIGS = ['blind']
-GENERATOR_CONFIGS = ['full_reducer', 'join', 'join_neg', 'yannakakis']
-# Successor generators whose time and memory are compared side by side
-COMPARED_GENERATORS = ('join', 'join_neg')
+GENERATOR_CONFIGS = ['join']
 
 SPECIAL_PLAN_TESTS = [
-    {
-        'instance': 'domains/blocks/probBLOCKS-4-0.pddl',
-        'label': 'probBLOCKS-4-0-clique',
-        'cost': 6,
-        'validate': True,
-        'configs': [('bfs', 'blind', 'clique_bk'),
-                    ('bfs', 'blind', 'clique_kckp')],
-    },
-    {
-        'instance': 'domains/object-creation/prob01.pddl',
-        'label': 'object-creation-prob01',
-        'cost': 1,
-        'validate': False,
-        'configs': [('bfs', 'blind', 'full_reducer')],
-    },
     {
         # Regression test for issue #64: disjunctive preconditions are split
         # into several action schemas with the same name, and the Datalog
@@ -71,10 +54,10 @@ SPECIAL_PLAN_TESTS = [
         'label': 'disjunction-prob01',
         'cost': 2,
         'validate': True,
-        'configs': [('gbfs', 'add', 'full_reducer'),
-                    ('gbfs', 'hmax', 'full_reducer'),
-                    ('gbfs', 'ff', 'full_reducer'),
-                    ('gbfs', 'rff', 'full_reducer')],
+        'configs': [('gbfs', 'add', 'join'),
+                    ('gbfs', 'hmax', 'join'),
+                    ('gbfs', 'ff', 'join'),
+                    ('gbfs', 'rff', 'join')],
     },
     {
         'instance': 'domains/blocks/probBLOCKS-4-0.pddl',
@@ -87,9 +70,9 @@ SPECIAL_PLAN_TESTS = [
                             'Starting BFWS',
                             'Using version with R-X',
                             'Initial h-add value of the task:'],
-        'configs': [('bfws1-rx', 'blind', 'full_reducer')],
+        'configs': [('bfws1-rx', 'blind', 'join')],
         'extra_args_by_config': {
-            ('bfws1-rx', 'blind', 'full_reducer'): ['--full-novelty-check'],
+            ('bfws1-rx', 'blind', 'join'): ['--full-novelty-check'],
         },
     },
 ]
@@ -101,11 +84,11 @@ HEURISTIC_PLAN_TESTS = [
         'cost': None,
         'validate': True,
         'required_output': ['Time to evaluate initial state:', 'Initial heuristic value '],
-        'configs': [('gbfs', 'goalcount', 'full_reducer'),
-                    ('gbfs', 'add', 'full_reducer'),
-                    ('gbfs', 'hmax', 'full_reducer'),
-                    ('gbfs', 'ff', 'full_reducer'),
-                    ('gbfs', 'rff', 'full_reducer')],
+        'configs': [('gbfs', 'goalcount', 'join'),
+                    ('gbfs', 'add', 'join'),
+                    ('gbfs', 'hmax', 'join'),
+                    ('gbfs', 'ff', 'join'),
+                    ('gbfs', 'rff', 'join')],
     },
     {
         'instance': 'domains/gripper/prob01.pddl',
@@ -113,11 +96,11 @@ HEURISTIC_PLAN_TESTS = [
         'cost': None,
         'validate': True,
         'required_output': ['Time to evaluate initial state:', 'Initial heuristic value '],
-        'configs': [('gbfs', 'goalcount', 'full_reducer'),
-                    ('gbfs', 'add', 'full_reducer'),
-                    ('gbfs', 'hmax', 'full_reducer'),
-                    ('gbfs', 'ff', 'full_reducer'),
-                    ('gbfs', 'rff', 'full_reducer')],
+        'configs': [('gbfs', 'goalcount', 'join'),
+                    ('gbfs', 'add', 'join'),
+                    ('gbfs', 'hmax', 'join'),
+                    ('gbfs', 'ff', 'join'),
+                    ('gbfs', 'rff', 'join')],
     },
     {
         # Datalog heuristics with an internal (existential) action parameter
@@ -126,10 +109,10 @@ HEURISTIC_PLAN_TESTS = [
         'cost': None,
         'validate': True,
         'required_output': ['Time to evaluate initial state:', 'Initial heuristic value '],
-        'configs': [('gbfs', 'add', 'full_reducer'),
-                    ('gbfs', 'hmax', 'full_reducer'),
-                    ('gbfs', 'ff', 'full_reducer'),
-                    ('gbfs', 'rff', 'full_reducer')],
+        'configs': [('gbfs', 'add', 'join'),
+                    ('gbfs', 'hmax', 'join'),
+                    ('gbfs', 'ff', 'join'),
+                    ('gbfs', 'rff', 'join')],
     },
     {
         'instance': 'domains/movie/prob30.pddl',
@@ -137,11 +120,11 @@ HEURISTIC_PLAN_TESTS = [
         'cost': None,
         'validate': True,
         'required_output': ['Time to evaluate initial state:', 'Initial heuristic value '],
-        'configs': [('gbfs', 'goalcount', 'full_reducer'),
-                    ('gbfs', 'add', 'full_reducer'),
-                    ('gbfs', 'hmax', 'full_reducer'),
-                    ('gbfs', 'ff', 'full_reducer'),
-                    ('gbfs', 'rff', 'full_reducer')],
+        'configs': [('gbfs', 'goalcount', 'join'),
+                    ('gbfs', 'add', 'join'),
+                    ('gbfs', 'hmax', 'join'),
+                    ('gbfs', 'ff', 'join'),
+                    ('gbfs', 'rff', 'join')],
     },
 ]
 
@@ -151,28 +134,28 @@ NOVELTY_PLAN_TESTS = [
         'label': 'probBLOCKS-4-0-novelty',
         'cost': None,
         'validate': True,
-        'configs': [('bfws1', 'blind', 'full_reducer'),
-                    ('bfws1-rx', 'blind', 'full_reducer'),
-                    ('alt-bfws1', 'ff', 'full_reducer'),
-                    ('dq-bfws1-rx', 'ff', 'full_reducer')],
+        'configs': [('bfws1', 'blind', 'join'),
+                    ('bfws1-rx', 'blind', 'join'),
+                    ('alt-bfws1', 'ff', 'join'),
+                    ('dq-bfws1-rx', 'ff', 'join')],
         'required_output': ['Total number of goal atoms:', 'Initial heuristic value '],
         'extra_args_by_config': {
-            ('bfws1-rx', 'blind', 'full_reducer'): ['--novelty-early-stop'],
+            ('bfws1-rx', 'blind', 'join'): ['--novelty-early-stop'],
         },
         'required_output_by_config': {
-            ('bfws1', 'blind', 'full_reducer'): ['Starting BFWS'],
-            ('bfws1-rx', 'blind', 'full_reducer'): ['Starting BFWS',
+            ('bfws1', 'blind', 'join'): ['Starting BFWS'],
+            ('bfws1-rx', 'blind', 'join'): ['Starting BFWS',
                                                     'Using version with R-X',
                                                     'Initial h-add value of the task:'],
-            ('alt-bfws1', 'ff', 'full_reducer'): ['Starting AlternatedBFWS',
+            ('alt-bfws1', 'ff', 'join'): ['Starting AlternatedBFWS',
                                                   'Initial h-add value of the task:'],
-            ('dq-bfws1-rx', 'ff', 'full_reducer'): ['Starting Dual-Queue BFWS',
+            ('dq-bfws1-rx', 'ff', 'join'): ['Starting Dual-Queue BFWS',
                                                     'Initial h-add value of the task:'],
         },
     },
 ]
 
-# Negated preconditions, which only the join_neg successor generator supports.
+# Negated preconditions.
 # See dev/domains/negation/README.md.
 NEGATION_CASE_COSTS = {'a1': 1, 'a2': 1, 'a3': 1, 'a4': 1, 'a5': 1, 'a5b': 1,
                        'a6': 1, 'a7': 2, 'a10': 1, 'a12': 1, 'a13': 3, 'a14': 5,
@@ -184,8 +167,8 @@ NEGATION_PLAN_TESTS = [
         'label': 'negation-pos',
         'cost': 21,
         'validate': True,
-        'configs': [('bfs', 'blind', 'join_neg'),
-                    ('alt-bfws1', 'ff', 'join_neg')],
+        'configs': [('bfs', 'blind', 'join'),
+                    ('alt-bfws1', 'ff', 'join')],
     },
     {
         # The heuristics are computed from the action schemas, separately from
@@ -196,12 +179,12 @@ NEGATION_PLAN_TESTS = [
         'cost': 21,
         'validate': True,
         'required_output': ['Initial heuristic value '],
-        'configs': [('gbfs', 'goalcount', 'join_neg'),
-                    ('gbfs', 'add', 'join_neg'),
-                    ('gbfs', 'hmax', 'join_neg'),
-                    ('gbfs', 'ff', 'join_neg'),
-                    ('gbfs', 'rff', 'join_neg'),
-                    ('astar', 'hmax', 'join_neg')],
+        'configs': [('gbfs', 'goalcount', 'join'),
+                    ('gbfs', 'add', 'join'),
+                    ('gbfs', 'hmax', 'join'),
+                    ('gbfs', 'ff', 'join'),
+                    ('gbfs', 'rff', 'join'),
+                    ('astar', 'hmax', 'join')],
     },
     {
         'instance': 'domains/negation/neg.pddl',
@@ -209,7 +192,7 @@ NEGATION_PLAN_TESTS = [
         'cost': None,
         'validate': False,
         'solvable': False,
-        'configs': [('bfs', 'blind', 'join_neg')],
+        'configs': [('bfs', 'blind', 'join')],
     },
     {
         # IPC 2006 openstacks (ADL): the universal preconditions become negated
@@ -218,8 +201,8 @@ NEGATION_PLAN_TESTS = [
         'label': 'openstacks06-p01',
         'cost': 23,
         'validate': True,
-        'configs': [('bfs', 'blind', 'join_neg'),
-                    ('gbfs', 'blind', 'join_neg')],
+        'configs': [('bfs', 'blind', 'join'),
+                    ('gbfs', 'blind', 'join')],
     },
     {
         # IPC 2004 philosophers: explicit derived predicates (several rules per
@@ -228,8 +211,8 @@ NEGATION_PLAN_TESTS = [
         'label': 'philosophers-p01',
         'cost': 18,
         'validate': True,
-        'configs': [('bfs', 'blind', 'join_neg'),
-                    ('gbfs', 'blind', 'join_neg')],
+        'configs': [('bfs', 'blind', 'join'),
+                    ('gbfs', 'blind', 'join')],
     },
     {
         # Conditional effects: conditions evaluated in the old state, nullary and
@@ -238,8 +221,8 @@ NEGATION_PLAN_TESTS = [
         'label': 'conditional-effects-prob01',
         'cost': 4,
         'validate': True,
-        'configs': [('bfs', 'blind', 'join_neg'),
-                    ('gbfs', 'blind', 'join_neg')],
+        'configs': [('bfs', 'blind', 'join'),
+                    ('gbfs', 'blind', 'join')],
     },
 ] + [
     {
@@ -247,7 +230,7 @@ NEGATION_PLAN_TESTS = [
         'label': 'negation-{}'.format(case),
         'cost': cost,
         'validate': True,
-        'configs': [('bfs', 'blind', 'join_neg')],
+        'configs': [('bfs', 'blind', 'join')],
     }
     for case, cost in NEGATION_CASE_COSTS.items()
 ]
@@ -592,59 +575,6 @@ def store_results(results, filepath):
     print("Results saved to {}".format(filepath))
 
 
-def print_generator_comparison(results, generators):
-    """Print search time and peak memory of two successor generators side by
-    side, for each instance and search/heuristic configuration run with both.
-    Ratios are second / first generator."""
-    first, second = generators
-    by_config = {}
-    for r in results:
-        search_heuristic, _, generator = r.config.rpartition(',')
-        if generator in generators:
-            key = (r.domain, r.instance_name, search_heuristic)
-            by_config.setdefault(key, {})[generator] = r
-    rows = [(key, gens[first], gens[second]) for key, gens in by_config.items()
-            if first in gens and second in gens]
-    if not rows:
-        return
-
-    def fmt_time(t):
-        return "{:.3f}s".format(t) if t is not None else "N/A"
-
-    def fmt_mem(kb):
-        return "{:.1f}MB".format(kb / 1024) if kb else "N/A"
-
-    def fmt_ratio(a, b):
-        if not a or b is None:
-            return "N/A"
-        return "{:.2f}x".format(b / a) if b / a >= 0.01 else "<0.01x"
-
-    w = 109
-    print("\n" + "=" * w)
-    print("GENERATORS: {} vs. {} (search time: CPU time of the search component; "
-          "memory: peak of all processes)".format(first, second))
-    print("=" * w)
-    print("{:<50} {:^27}  {:^27}".format("", "Search time", "Memory"))
-    print("{:<18} {:<20} {:<10} {:>9} {:>9} {:>7}  {:>9} {:>9} {:>7}".format(
-        "Domain", "Instance", "Config", first[:9], second[:9], "Ratio",
-        first[:9], second[:9], "Ratio"))
-    print("-" * w)
-    for (domain, instance, search_heuristic), a, b in rows:
-        failed = "" if a.passed and b.passed else "  (FAILED)"
-        print("{:<18} {:<20} {:<10} {:>9} {:>9} {:>7}  {:>9} {:>9} {:>7}{}".format(
-            domain[:18], instance[:20], search_heuristic[:10],
-            fmt_time(a.search_time), fmt_time(b.search_time),
-            fmt_ratio(a.search_time, b.search_time),
-            fmt_mem(a.peak_memory_kb), fmt_mem(b.peak_memory_kb),
-            fmt_ratio(a.peak_memory_kb, b.peak_memory_kb), failed))
-    print("-" * w)
-    total_a = sum(a.search_time or 0 for _, a, _ in rows)
-    total_b = sum(b.search_time or 0 for _, _, b in rows)
-    print("{:<50} {:>9} {:>9} {:>7}".format(
-        "Total", fmt_time(total_a), fmt_time(total_b), fmt_ratio(total_a, total_b)))
-    print("=" * w)
-
-
 def compare_results(results, filepath):
     """Compare current results against previously saved results."""
     try:
@@ -714,7 +644,6 @@ if __name__ == '__main__':
                       'domains/movie/prob30.pddl': 7}
         search_configs = ['bfs', 'gbfs']
         heuristic_configs = ['blind']
-        generator_configs = ['full_reducer', 'yannakakis']
 
     start = timeit.default_timer()
     results = []
@@ -746,7 +675,6 @@ if __name__ == '__main__':
 
     total_time = timeit.default_timer() - start
     print_summary_table(results, total_time)
-    print_generator_comparison(results, COMPARED_GENERATORS)
 
     if args.store_results:
         store_results(results, args.store_results)

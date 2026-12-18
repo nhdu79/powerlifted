@@ -142,7 +142,7 @@ def run_search(lifted_path, *extra):
             "-e",
             "blind",
             "-g",
-            "yannakakis",
+            "join",
             *extra,
         ],
         capture_output=True,
