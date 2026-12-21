@@ -129,7 +129,7 @@ void GenericNegationJoinSuccessorGenerator::append_applicable_actions(
         const ActionSchema &action, const DBState &state, std::vector<LiftedOperatorId> &applicable) const
 {
     const Query &q = precondition_queries[action.get_index()];
-    Table instantiations = q.evaluate(state.get_relations(), state.get_nullary_atoms());
+    Table instantiations = q.evaluate(state);
 
     for (GroundAtom &tuple : instantiations.tuples) {
         applicable.emplace_back(action.get_index(), std::move(tuple));

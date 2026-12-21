@@ -8,6 +8,8 @@
 #include <vector>
 #include <utility>
 
+class DBState;
+
 class Query {
 public:
     Query(const std::vector<Atom> &atoms,
@@ -31,9 +33,19 @@ public:
         const std::vector<Relation> &static_relations
     ) : Query(atoms, {}, {}, {}, num_vars, output_vars, static_relations) {}
 
-    // TODO: for semi-naive evaluation, add a "Delta" argument
-    Table evaluate(const std::vector<Relation> &relations,
-        const std::vector<bool> &nullary_atoms) const;
+    Table evaluate(const DBState &s) const {
+        return evaluate(s, s);
+    }
+
+    // compute certain answers
+    Table evaluate_lower(const DBState &lower, const DBState &upper) const {
+        return evaluate(lower, upper);
+    }
+
+    // compute possible answers
+    Table evaluate_upper(const DBState &lower, const DBState &upper) const {
+        return evaluate(upper, lower);
+    }
 
 private:
 
@@ -140,10 +152,15 @@ private:
 
     static bool ground_eq_atom_violated(const Atom &atom);
 
+    // TODO: for semi-naive evaluation, add a "Delta" argument
+    // Evaluate the query. Instantiations of positive atoms must be present in `pos`,
+    // instantiations of negative atoms must be absent from `neg`.
+    Table evaluate(const DBState &pos, const DBState &neg) const;
+
     template <class Pred>
     static void discard_tuples(std::vector<Table::tuple_t> &v, Pred p);
 
-    void filter(Table &working_table, int join_step, const std::vector<Relation> &relations) const;
+    void filter(Table &working_table, int join_step, const std::vector<Relation> &pos, const std::vector<Relation> &neg) const;
 
     void filter_eq(Table &working_table, int join_step) const;
 };

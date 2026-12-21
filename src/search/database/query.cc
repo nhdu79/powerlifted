@@ -3,6 +3,7 @@
 #include "hash_join.h"
 #include "../utils/collections.h"
 #include "../parallel_hashmap/phmap.h"
+#include "../states/state.h"
 
 #include <algorithm>
 #include <unordered_set>
@@ -440,16 +441,18 @@ bool Query::ground_eq_atom_violated(const Atom &atom) {
     return equal == atom.is_negated(); // atom is not satisfied
 }
 
-// TODO: for semi-naive evaluation, add a "Delta" argument
-Table Query::evaluate(const vector<Relation> &relations, const vector<bool> &nullary_relations) const {
+Table Query::evaluate(const DBState &pos, const DBState &neg) const {
 
     if (statically_unsatisfiable) {
         return Table::EMPTY_TABLE();
     }
 
-    // for nullary atoms, check if they are satisfied in nullary_data
-    for (const auto [pred_idx, negated] : nullary_atoms) {
-        if (nullary_relations[pred_idx] == negated) {
+    // for nullary atoms, stop early if they are violated
+    for (const auto [predicate_idx, negated] : nullary_atoms) {
+        bool present = !negated
+            ? pos.get_nullary_atoms()[predicate_idx]
+            : neg.get_nullary_atoms()[predicate_idx];
+        if (present == negated) {
             return Table::EMPTY_TABLE();
         }
     }
@@ -457,8 +460,10 @@ Table Query::evaluate(const vector<Relation> &relations, const vector<bool> &nul
     // handle ground atoms first via lookups to avoid joins with single-tuple relations
     // (these ground atoms cannot be static)
     for (const GroundFilter &filter : ground_atoms) {
-        const Relation &rel = relations[filter.predicate_idx];
-        bool present = (rel.tuples.find(filter.tuple) != rel.tuples.end());
+        const auto &tuples = !filter.negated
+            ? pos.get_relations()[filter.predicate_idx].tuples
+            : neg.get_relations()[filter.predicate_idx].tuples;
+        bool present = (tuples.find(filter.tuple) != tuples.end());
         if (present == filter.negated) {
             return Table::EMPTY_TABLE();
         }
@@ -474,7 +479,7 @@ Table Query::evaluate(const vector<Relation> &relations, const vector<bool> &nul
 
     // quickly check if any of the relevant fluent tables is empty
     for (const JoinAtom &atom : join_atoms) {
-        if (!atom.is_static && relations[atom.pattern.predicate_idx].tuples.empty()) {
+        if (!atom.is_static && pos.get_relations()[atom.pattern.predicate_idx].tuples.empty()) {
             return Table::EMPTY_TABLE();
         }
     }
@@ -485,7 +490,7 @@ Table Query::evaluate(const vector<Relation> &relations, const vector<bool> &nul
         Table fluent; // owner of the current table if it is not static 
         const Table *table = &atom.precompiled;
         if (!atom.is_static) {
-            fluent = select_project_where(relations[atom.pattern.predicate_idx], atom.pattern);
+            fluent = select_project_where(pos.get_relations()[atom.pattern.predicate_idx], atom.pattern);
             table = &fluent;
         }
         if (table->tuples.empty()) {
@@ -503,7 +508,7 @@ Table Query::evaluate(const vector<Relation> &relations, const vector<bool> &nul
             hash_join(working_table, *table);
         }
         filter_eq(working_table, step);
-        filter(working_table, step, relations);
+        filter(working_table, step, pos.get_relations(), neg.get_relations());
 
         if (working_table.tuples.empty()) {
             return Table::EMPTY_TABLE();
@@ -517,7 +522,8 @@ Table Query::evaluate(const vector<Relation> &relations, const vector<bool> &nul
 #endif
 
         if (working_table.tuple_index != step_vars[step]) {
-            // project away unnecessary variables, or just rearrange the variables (in the last step)
+            // project away unnecessary variables (every step)
+            // rearrange the variables if necessary (last step)
             select_project(working_table.tuples, kept_cols[step], step_deduplicate[step]);
             working_table.tuple_index = step_vars[step];
         }
@@ -532,17 +538,17 @@ void Query::discard_tuples(vector<Table::tuple_t> &v, Pred p) {
 }
 
 // TODO: join filter and filter_eq to do only one pass over working_table and apply all filters per tuple?
-void Query::filter(Table &working_table, int step, const vector<Relation> &relations) const {
+void Query::filter(Table &working_table, int step, const vector<Relation> &pos, const vector<Relation> &neg) const {
     for (const FilterAtom &filter : filter_atoms) {
         if (filter.step != step) {
             // the filter has already been applied or cannot be applied yet
             continue;
         }
-    
-        const unordered_set<GroundAtom, TupleHash> &tuples =
-            filter.is_static
-            ? (*static_relations)[filter.predicate_idx].tuples
-            : relations[filter.predicate_idx].tuples;
+
+        const vector<Relation> &relations = filter.is_static
+            ? (*static_relations)
+            : (!filter.negated ? pos : neg);
+        const auto &tuples = relations[filter.predicate_idx].tuples;
 
         GroundAtom probe;
         probe.resize(filter.arg_map.size());

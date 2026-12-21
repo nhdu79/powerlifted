@@ -63,7 +63,7 @@ void AxiomEvaluator::apply_axiom(size_t axiom_idx, DBState &state) const {
 
     const Query &q = axiom_queries[axiom_idx];
     const Atom &head = axiom_heads[axiom_idx];
-    Table instantiations = q.evaluate(state.get_relations(), state.get_nullary_atoms());
+    Table instantiations = q.evaluate(state);
 
     if (head.get_arguments().size() == 0) {
         if (instantiations.tuples.size() > 0) {
