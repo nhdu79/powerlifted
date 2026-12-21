@@ -5,8 +5,9 @@
 
 #include "../atom.h"
 #include "../structures.h"
+#include "../conditional_effect.h"
 #include "../database/query.h"
-#include "../axiom_evaluator.h"
+#include "../state_evaluator/state_evaluator.h"
 
 #include <unordered_map>
 #include <unordered_set>
@@ -33,8 +34,8 @@ public:
     std::vector<LiftedOperatorId> get_applicable_actions(
             const std::vector<ActionSchema> &action, const DBState &state) override;
 
-    const AxiomEvaluator &get_axiom_evaluator() override {
-        return axiom_evaluator;
+    StateEvaluator &get_state_evaluator() override {
+        return state_evaluator;
     }
 
     static GroundAtom instantiate(const Atom &eff,
@@ -45,7 +46,7 @@ public:
     }
 
 protected:
-    AxiomEvaluator axiom_evaluator;
+    StateEvaluator state_evaluator;
 
     // precompiled queries for preconditions, indexed by schema index
     std::vector<Query> precondition_queries;
@@ -53,8 +54,7 @@ protected:
     void apply_effects(const ActionSchema &action,
         const GroundAtom &tuple,
         const DBState &state,
-        std::vector<bool> &new_nullary_atoms,
-        std::vector<Relation> &new_relation);
+        DBState &new_state);
     
     bool is_applicable(const ConditionalEffect &ce,
         const GroundAtom &tuple,

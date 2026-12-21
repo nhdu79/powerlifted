@@ -63,7 +63,6 @@ set(CORE_SOURCES
         utils.cc)
 
 set(DATABASE_SOURCES
-        axiom_evaluator.cc
         database/hash_join.cc
         database/hash_semi_join.cc
         database/table.cc
@@ -120,7 +119,11 @@ set(SUCCESSOR_GENERATOR_SOURCES
         successor_generators/successor_generator_factory.cc)
 
 set(KONCLUDE_SOURCES
-        konclude/state_reasoner.cc)
+        state_evaluator/state_reasoner.cc)
+
+set(EVALUATOR_SOURCES
+        state_evaluator/axiom_evaluator.cc
+        state_evaluator/state_evaluator.cc)
 
 set(UTIL_SOURCES
         utils/logging.cc
@@ -139,6 +142,7 @@ add_executable(search
         ${NOVELTY_SOURCES}
         ${SEARCH_ENGINE_SOURCES}
         ${STATE_SOURCES}
+        ${EVALUATOR_SOURCES}
         ${SUCCESSOR_GENERATOR_SOURCES}
         ${UTIL_SOURCES})
 
@@ -195,7 +199,7 @@ if (USE_KONCLUDE)
 
     # Runs KoncludeStateReasoner on the team task (dev/test-konclude.py).
     add_executable(konclude_test
-            konclude/konclude_test.cc
+            state_evaluator/konclude_test.cc
             parser.cc
             ${CORE_SOURCES}
             ${DATALOG_SOURCES}

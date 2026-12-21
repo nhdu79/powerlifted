@@ -4,8 +4,6 @@
 #include "atom.h"
 #include "structures.h"
 
-#include <string>
-#include <utility>
 #include <vector>
 
 class ConditionalEffect{

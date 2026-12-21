@@ -13,7 +13,8 @@
 
 using namespace std;
 
-GenericNegationJoinSuccessorGenerator::GenericNegationJoinSuccessorGenerator(const Task &task) : axiom_evaluator(task) {
+GenericNegationJoinSuccessorGenerator::GenericNegationJoinSuccessorGenerator(const Task &task) : state_evaluator(task) {
+
     precondition_queries.reserve(task.get_action_schemas().size());
     for (const ActionSchema &a : task.get_action_schemas()) {
         vector<int> output_vars;
@@ -38,23 +39,17 @@ DBState GenericNegationJoinSuccessorGenerator::generate_successor(
     const DBState &state) {
 
     added_atoms.clear();
-    vector<bool> new_nullary_atoms = axiom_evaluator.copy_nullary_atoms(state);
-    vector<Relation> new_relation = axiom_evaluator.copy_relations(state);
-    apply_effects(action, op.get_instantiation(), state, new_nullary_atoms,
-        new_relation);
 
-    DBState new_state = DBState(
-        std::move(new_relation),
-        std::move(new_nullary_atoms));
-    
-    axiom_evaluator.apply(new_state);
+    StateBounds bounds(state_evaluator.fresh_copy(state));
+    apply_effects(action, op.get_instantiation(), state, bounds.lower);
+    state_evaluator.apply(bounds);
+    assert(!bounds.has_gap());
 
-    return new_state;
+    return std::move(bounds.lower);
 }
 
 void GenericNegationJoinSuccessorGenerator::apply_effects(const ActionSchema &action,
-    const GroundAtom &tuple, const DBState &state, vector<bool> &new_nullary_atoms,
-    vector<Relation> &new_relation)
+    const GroundAtom &tuple, const DBState &state, DBState &new_state)
 {
     for (const ConditionalEffect &ce: action.get_effects()) {
         if (is_applicable(ce, tuple, state)) {
@@ -62,27 +57,27 @@ void GenericNegationJoinSuccessorGenerator::apply_effects(const ActionSchema &ac
             if (effect.get_arguments().size() == 0) {
                 int pred_idx = effect.get_predicate_symbol_idx();
                 if (effect.is_negated()) {
-                    new_nullary_atoms[pred_idx] = false;
+                    new_state.set_nullary_atom(pred_idx, false);
                 } else {
-                    new_nullary_atoms[pred_idx] = true;
+                    new_state.set_nullary_atom(pred_idx, true);
                     add_to_added_atoms(pred_idx, GroundAtom());
                 }
             } else { // non-nullary effect atom
                 GroundAtom ga = instantiate(effect, tuple);
-                int predicate_symbol_idx = effect.get_predicate_symbol_idx();
-                assert(predicate_symbol_idx == new_relation[predicate_symbol_idx].predicate_symbol);
+                int pred_idx = effect.get_predicate_symbol_idx();
+                assert(pred_idx == new_state.get_relations()[pred_idx].predicate_symbol);
                 if (effect.is_negated()) {
                     // Remove from relation
-                    new_relation[predicate_symbol_idx].tuples.erase(ga);
+                    new_state.remove_tuple_from_relation(ga, pred_idx);
                 }
                 else {
                     // tuples is an unordered_set, so insert() both adds the atom and
                     // tells us (via .second) whether it was new — no need for a prior
                     // O(n) linear std::find over the set.
-                    auto insertion = new_relation[predicate_symbol_idx].tuples.insert(ga);
+                    auto insertion = new_state.insert_tuple_in_relation(ga, pred_idx);
                     if (insertion.second) {
                         // Ground atom was not already in the state: record it as added.
-                        add_to_added_atoms(predicate_symbol_idx, ga);
+                        add_to_added_atoms(pred_idx, ga);
                     }
                 }
             }

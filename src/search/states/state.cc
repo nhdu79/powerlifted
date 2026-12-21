@@ -5,12 +5,6 @@
 
 using namespace std;
 
-void DBState::add_tuple(int relation, const GroundAtom &args)
-{
-    relations[relation].tuples.insert(args);
-}
-
-
 std::size_t hash_value(const DBState &s)
 {
     utils::HashState hash_state;

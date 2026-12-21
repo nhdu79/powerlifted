@@ -10,7 +10,7 @@
 class ActionSchema;
 class DBState;
 class LiftedOperatorId;
-class AxiomEvaluator;
+class StateEvaluator;
 
 using StaticInformation = DBState;
 
@@ -60,7 +60,7 @@ public:
                                const ActionSchema& action,
                                const DBState &state) = 0;
 
-    virtual const AxiomEvaluator &get_axiom_evaluator() = 0;
+    virtual StateEvaluator &get_state_evaluator() = 0;
 
     void add_to_added_atoms(int i, const GroundAtom & atom) {
         added_atoms.emplace_back(i, atom);

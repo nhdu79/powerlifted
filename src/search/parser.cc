@@ -665,9 +665,9 @@ void parse_initial_state(Task &task, int initial_state_size)
         if (!task.initial_state.get_nullary_atoms()[predicate_index]) {
             GroundAtom ga(args.begin(), args.end());
             if (!task.predicates[predicate_index].isStaticPredicate())
-                task.initial_state.add_tuple(predicate_index, ga);
+                task.initial_state.insert_tuple_in_relation(ga, predicate_index);
             else
-                task.static_info.add_tuple(predicate_index, ga);
+                task.static_info.insert_tuple_in_relation(ga, predicate_index);
         }
     }
     // task.set_static_info(static_info);

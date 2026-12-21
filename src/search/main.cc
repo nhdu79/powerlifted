@@ -1,13 +1,10 @@
 #ifdef POWERLIFTED_USE_KONCLUDE
-#include "konclude/state_reasoner.h"
+#include "state_evaluator/state_reasoner.h"
 #endif
 #include "options.h"
 #include "parser.h"
 #include "plan_manager.h"
 #include "task.h"
-#include "axiom_evaluator.h"
-
-#include "datalog/disjunctive_existential_program.h"
 
 #include "heuristics/heuristic.h"
 #include "heuristics/heuristic_factory.h"
@@ -15,6 +12,8 @@
 #include "search_engines/search_factory.h"
 #include "successor_generators/successor_generator.h"
 #include "successor_generators/successor_generator_factory.h"
+#include "state_evaluator/state_evaluator.h"
+#include "datalog/disjunctive_existential_program.h"
 #include "utils/system.h"
 
 #include <iostream>
@@ -104,7 +103,10 @@ int main(int argc, char *argv[])
 
     // apply axioms to the initial state
     if (task.get_axiom_schemas().size() > 0) {
-        sgen->get_axiom_evaluator().apply(task.initial_state);
+        StateBounds bounds(std::move(task.initial_state));
+        sgen->get_state_evaluator().apply(bounds);
+        assert(!bounds.has_gap());
+        task.initial_state = std::move(bounds.lower);
     }
 
     PlanManager::set_plan_filename(opt.get_plan_file());
@@ -116,6 +118,7 @@ int main(int argc, char *argv[])
     }
 
     try {
+        // TODO: the search first has to run eval on the initial state
         auto exitcode = search->search(task, *sgen, *heuristic);
         search->print_statistics();
         heuristic->print_statistics();

@@ -65,11 +65,13 @@ public:
         relations[i].predicate_symbol = id;
     }
 
-    void insert_tuple_in_relation(GroundAtom ga, int id) {
-        relations[id].tuples.insert(ga);
+    std::pair<std::unordered_set<GroundAtom, TupleHash>::iterator, bool> insert_tuple_in_relation(GroundAtom ga, int id) {
+        return relations[id].tuples.insert(ga);
     }
 
-    void add_tuple(int relation, const GroundAtom &args);
+    size_t remove_tuple_from_relation(GroundAtom ga, int id) {
+        return relations[id].tuples.erase(ga);
+    }
 
     bool operator==(const DBState &other) const {
         return nullary_atoms==other.nullary_atoms && relations==other.relations;

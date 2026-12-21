@@ -4,7 +4,7 @@
 #include "action_schema.h"
 #include "axiom_schema.h"
 #include "goal_condition.h"
-#include "konclude/ontology_mediated_query.h"
+#include "state_evaluator/ontology_mediated_query.h"
 #include "object.h"
 #include "predicate.h"
 #include "states/state.h"
