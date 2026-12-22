@@ -111,7 +111,6 @@ int main(int argc, char *argv[])
     }
 
     try {
-        // TODO: the search first has to run eval on the initial state
         auto exitcode = search->search(task, *sgen, *heuristic, eval);
         search->print_statistics();
         heuristic->print_statistics();

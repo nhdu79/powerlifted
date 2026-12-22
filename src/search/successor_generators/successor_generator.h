@@ -32,8 +32,8 @@ public:
     std::vector<std::pair<int, GroundAtom>> added_atoms;
 
     /**
-     * Compute the instantiations of the given action schemas that are applicable in
-     * the given state.
+     * Compute the instantiations of the given action schemas that are certainly
+     * applicable in the given state bounds.
      *
      * @param actions: The action schemas
      * @param bounds: The state bounds on which we want to compute applicability
@@ -44,7 +44,8 @@ public:
         const std::vector<ActionSchema> &actions, const StateBounds &bounds) = 0;
     
     /**
-     * Generate the state that results from applying the given action to the given state bounds, if it is uniquely determined.
+     * Generate the state that results from applying the given action to the given
+     * state bounds, if it is uniquely determined.
      */
     virtual std::optional<DBState> generate_successor(const LiftedOperatorId &op,
         const ActionSchema &action,
