@@ -29,6 +29,13 @@ BASEDIR = Path(__file__).resolve().parent.parent
 # ontology, so pass an empty placeholder.
 ONTOLOGY_PLACEHOLDER = os.devnull
 
+# Build used by all tests: 'release', or 'debug' with --debug (checks the asserts).
+BUILD = 'release'
+
+
+def search_binary():
+    return BASEDIR / 'builds' / BUILD / 'search' / 'search'
+
 # Exit code and output of the planner for provably unsolvable tasks
 # (utils::ExitCode::SEARCH_UNSOLVABLE).
 UNSOLVABLE_EXIT_CODE = 11
@@ -324,7 +331,8 @@ class TestRun:
         if self.label is not None:
             instance_short = self.label
         else:
-            instance_short = Path(self.instance).stem
+            # include the domain: instance names like prob01 occur in several domains
+            instance_short = "{}-{}".format(self.domain, Path(self.instance).stem)
         return "{}[{},{},{}]".format(instance_short, self.search,
                                      self.heuristic, self.generator)
 
@@ -363,6 +371,8 @@ class TestRun:
                '-g', self.generator]
         if self.validate:
             cmd.append('--validate')
+        if BUILD == 'debug':
+            cmd.append('--debug')
         cmd.extend(self.extra_args)
 
         start = timeit.default_timer()
@@ -494,8 +504,7 @@ class TestRun:
 
 
 def run_cli_option_test(test):
-    search_binary = BASEDIR / 'builds' / 'release' / 'search' / 'search'
-    cmd = [str(search_binary)] + test['args']
+    cmd = [str(search_binary())] + test['args']
     start = timeit.default_timer()
     proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
     wall_time = timeit.default_timer() - start
@@ -702,6 +711,9 @@ def parse_options():
         description='Run regression tests for the Powerlifted planner.')
     parser.add_argument('--minimal', action='store_true',
                         help='Use minimal test set.')
+    parser.add_argument('--debug', action='store_true',
+                        help='Use the debug build (builds/debug, built with '
+                             '"build.py --debug"), so that asserts are checked.')
     parser.add_argument('--store-results', metavar='FILE',
                         help='Save timing results, plans and search statistics to a JSON file.')
     parser.add_argument('--compare-results', metavar='FILE',
@@ -718,6 +730,13 @@ if __name__ == '__main__':
     generator_configs = list(GENERATOR_CONFIGS)
     heuristic_plan_tests = list(HEURISTIC_PLAN_TESTS)
     novelty_plan_tests = list(NOVELTY_PLAN_TESTS)
+
+    if args.debug:
+        BUILD = 'debug'
+    if not search_binary().is_file():
+        sys.exit("No {} build found at {}. Build it first with: python3 build.py{}".format(
+            BUILD, search_binary(), ' --debug' if args.debug else ''))
+    print("Using the {} build: {}".format(BUILD, search_binary()))
 
     if args.minimal:
         plan_costs = {'domains/blocks/probBLOCKS-4-0.pddl': 6,
