@@ -30,9 +30,8 @@ class Task {
 
     std::vector<ActionSchema> action_schemas;
     std::vector<AxiomSchema> axiom_schemas;
-    // TODO: add mko predicates here:
-    std::vector<int> derived_predicates;
-    std::vector<bool> is_derived;
+    std::vector<int> derived_and_mko_predicates;
+    std::vector<bool> is_derived_or_mko;
     GoalCondition goal;
     TaskOntology ontology;
 
@@ -86,7 +85,7 @@ public:
     }
 
     // copy all non-derived relations and nullary atoms, 
-    // reset all derived predicates
+    // reset all derived and mko predicates
     DBState fresh_copy(const DBState &state) const;
 
     void dump_state(DBState s) const;
@@ -121,14 +120,6 @@ public:
         return axiom_schemas;
     }
 
-    const std::vector<int>& get_derived_predicates() const {
-        return derived_predicates;
-    }
-
-    const std::vector<bool>& get_is_derived() const {
-        return is_derived;
-    }
-
     size_t get_number_action_schemas() const {
         return action_schemas.size();
     }
@@ -137,8 +128,10 @@ public:
         return predicates[idx].get_name();
     }
 
-  //! Return a vector R where R[i] contains all objects of type i (or of some subtype).
-  std::vector<std::vector<int>> compute_object_index() const;
+    //! Return a vector R where R[i] contains all objects of type i (or of some subtype).
+    std::vector<std::vector<int>> compute_object_index() const;
+
+    void collect_derived_and_mko_predicates();
 
 private:
     const std::string &domain_name;

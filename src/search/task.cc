@@ -55,15 +55,16 @@ void Task::create_empty_initial_state(size_t number_predicates)
 DBState Task::fresh_copy(const DBState &state) const {
 
     vector<bool> new_nullary_atoms(state.get_nullary_atoms());
-    for (int pred : derived_predicates) {
+    for (int pred : derived_and_mko_predicates) {
         new_nullary_atoms[pred] = false;
     }
-    
+
     vector<Relation> new_relations;
     new_relations.reserve(state.get_relations().size());
     int pred = 0;
     for (const Relation &rel : state.get_relations()) {
-        if (is_derived[pred]) {
+        assert(rel.predicate_symbol == pred);
+        if (is_derived_or_mko[pred]) {
             new_relations.emplace_back(pred, unordered_set<GroundAtom, TupleHash>{});
         } else {
             new_relations.push_back(rel);
@@ -145,16 +146,6 @@ void Task::initialize_action_schemas(std::vector<ActionSchema> &&action_list)
 void Task::initialize_axiom_schemas(std::vector<AxiomSchema> &&axiom_list)
 {
     axiom_schemas = std::move(axiom_list);
-    is_derived.resize(predicates.size(), false);
-    for (const AxiomSchema &a : axiom_schemas) {
-        int pred = a.get_head().get_predicate_symbol_idx();
-        derived_predicates.push_back(pred);
-        is_derived[pred] = true;
-    }
-    sort(derived_predicates.begin(), derived_predicates.end());
-    derived_predicates.erase(
-        unique(derived_predicates.begin(), derived_predicates.end()),
-        derived_predicates.end());
 }
 
 bool Task::is_goal(const DBState &state) const
@@ -207,7 +198,6 @@ bool Task::is_trivially_unsolvable() const
     return false;
 }
 
-
 std::vector<std::vector<int>> Task::compute_object_index() const {
     std::vector<std::vector<int>> objects_per_type(type_names.size());
 
@@ -218,4 +208,28 @@ std::vector<std::vector<int>> Task::compute_object_index() const {
     }
 
     return objects_per_type;
+}
+
+void Task::collect_derived_and_mko_predicates() {
+    is_derived_or_mko.assign(predicates.size(), false);
+    derived_and_mko_predicates.clear();
+
+    for (const AxiomSchema &a : axiom_schemas) {
+        int pred = a.get_head().get_predicate_symbol_idx();
+        derived_and_mko_predicates.push_back(pred);
+        is_derived_or_mko[pred] = true;
+    }
+    for (const OntologyMediatedQuery &q : ontology.mko_queries) {
+        // only add QUERY mko predicates that are not base predicates
+        // TODO: this check can be asserted (and changed to a lookup in the ontology.vocabulary) once every mko gets a fresh predicate
+        if (predicates[q.predicate].get_name().rfind("QUERY", 0) == 0) {
+            derived_and_mko_predicates.push_back(q.predicate);
+            is_derived_or_mko[q.predicate] = true;
+        }
+    }
+
+    sort(derived_and_mko_predicates.begin(), derived_and_mko_predicates.end());
+    derived_and_mko_predicates.erase(
+        unique(derived_and_mko_predicates.begin(), derived_and_mko_predicates.end()),
+        derived_and_mko_predicates.end());
 }

@@ -158,6 +158,8 @@ bool parse(Task &task, const ifstream &in)
         cout << "Mko queries in SPARQL for Konclude: " << number_konclude_queries << endl;
     }
 
+    task.collect_derived_and_mko_predicates();
+
     return true;
 }
 
