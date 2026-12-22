@@ -3,6 +3,7 @@
 
 #include "../states/sparse_states.h"
 #include "../successor_generators/successor_generator.h"
+#include "../state_evaluator/state_evaluator.h"
 #include "../task.h"
 #include "utils.h"
 
@@ -13,9 +14,9 @@
 using namespace std;
 
 template <class PackedStateT>
-utils::ExitCode BreadthFirstSearch<PackedStateT>::search(const Task &task,
-                                             SuccessorGenerator &generator,
-                                             Heuristic &heuristic)
+utils::ExitCode BreadthFirstSearch<PackedStateT>::search(
+    const Task &task, SuccessorGenerator &generator,
+    Heuristic &heuristic, StateEvaluator &eval)
 {
     cout << "Starting breadth first search" << endl;
     clock_t timer_start = clock();
@@ -25,12 +26,15 @@ utils::ExitCode BreadthFirstSearch<PackedStateT>::search(const Task &task,
     std::queue<StateID> queue;
 
     SearchNode& root_node = space.insert_or_get_previous_node(packer.pack(task.initial_state), LiftedOperatorId::no_operator, StateID::no_state);
+    StateBounds initial_bounds(task.initial_state);
+    eval.apply(initial_bounds);
+    assert(!initial_bounds.has_gap());
     root_node.open(0);
     cout << "Initial heuristic value 0" << endl;
     statistics.report_f_value_progress(root_node.f);
     queue.emplace(root_node.state_id);
 
-    if (check_goal(task, generator, timer_start, task.initial_state, root_node, space)) return utils::ExitCode::SUCCESS;
+    if (check_goal(task, generator, timer_start, initial_bounds.lower, root_node, space)) return utils::ExitCode::SUCCESS;
 
     while (not queue.empty()) {
         StateID sid = queue.front();
@@ -45,19 +49,24 @@ utils::ExitCode BreadthFirstSearch<PackedStateT>::search(const Task &task,
 
         assert(sid.id() >= 0 && (unsigned) sid.id() < space.size());
 
-        DBState state = packer.unpack(space.get_state(sid));
+        StateBounds bounds(packer.unpack(space.get_state(sid)));
+        eval.apply(bounds);
+        assert(!bounds.has_gap());
 
-        const auto applicable = generator.get_applicable_actions(action_schemas, state);
+        const auto applicable = generator.get_applicable_actions(action_schemas, bounds);
         statistics.inc_generated(applicable.size());
 
         for (const LiftedOperatorId &op_id : applicable) {
             const auto &action = action_schemas[op_id.get_index()];
-            DBState s = generator.generate_successor(op_id, action, state);
+            DBState s = *generator.generate_successor(op_id, action, bounds);
             auto& child_node = space.insert_or_get_previous_node(packer.pack(s), op_id, node.state_id);
             if (child_node.status == SearchNode::Status::NEW) {
+                StateBounds successor_bounds(std::move(s));
+                eval.apply(successor_bounds);
+                assert(!successor_bounds.has_gap());
                 child_node.open(node.f+1);
 
-                if (check_goal(task, generator, timer_start, s, child_node, space)) {
+                if (check_goal(task, generator, timer_start, successor_bounds.lower, child_node, space)) {
                     return utils::ExitCode::SUCCESS;
                 }
 

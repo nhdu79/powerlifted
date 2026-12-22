@@ -24,19 +24,12 @@ class GenericNegationJoinSuccessorGenerator : public SuccessorGenerator {
 public:
     explicit GenericNegationJoinSuccessorGenerator(const Task &task);
 
-    DBState generate_successor(const LiftedOperatorId &op,
-                               const ActionSchema& action,
-                               const DBState &state) override;
+    std::optional<DBState> generate_successor(const LiftedOperatorId &op,
+        const ActionSchema &action,
+        const StateBounds &state) override;
 
     std::vector<LiftedOperatorId> get_applicable_actions(
-            const ActionSchema &action, const DBState &state) override;
-
-    std::vector<LiftedOperatorId> get_applicable_actions(
-            const std::vector<ActionSchema> &action, const DBState &state) override;
-
-    StateEvaluator &get_state_evaluator() override {
-        return state_evaluator;
-    }
+        const std::vector<ActionSchema> &actions, const StateBounds &state) override;
 
     static GroundAtom instantiate(const Atom &eff,
         const GroundAtom &tuple);
@@ -46,23 +39,28 @@ public:
     }
 
 protected:
-    StateEvaluator state_evaluator;
-
+    const Task &task;
     // precompiled queries for preconditions, indexed by schema index
     std::vector<Query> precondition_queries;
 
-    void apply_effects(const ActionSchema &action,
+    // Computes all applicable effects; returns true iff all effect conditions
+    // are fully determined by the bounds.
+    bool get_applicable_effects(
+        const ActionSchema &action,
         const GroundAtom &tuple,
-        const DBState &state,
-        DBState &new_state);
+        const StateBounds &bounds,
+        std::vector<const Atom *> &effects);
     
-    bool is_applicable(const ConditionalEffect &ce,
+    bool is_applicable(
+        const ConditionalEffect &ce,
         const GroundAtom &tuple,
-        const DBState &state);
+        const DBState &pos,
+        const DBState &neg);
 
-    void append_applicable_actions(const ActionSchema &action,
-                                   const DBState &state,
-                                   std::vector<LiftedOperatorId> &out) const;
+    void apply_effects(
+        const std::vector<const Atom *> &effects,
+        const GroundAtom &tuple,
+        DBState &new_state);
 };
 
 #endif //SEARCH_GENERIC_NEGATION_JOIN_SUCCESSOR_GENERATOR_H

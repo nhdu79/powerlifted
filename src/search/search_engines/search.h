@@ -12,6 +12,7 @@
 // Forward declarations
 class SuccessorGenerator;
 class Heuristic;
+class StateEvaluator;
 class Task;
 class DBState;
 class SearchNode;
@@ -25,7 +26,8 @@ public:
 
     virtual utils::ExitCode search(const Task &task,
                        SuccessorGenerator &generator,
-                       Heuristic &heuristic) = 0;
+                       Heuristic &heuristic,
+                       StateEvaluator &eval) = 0;
 
     virtual void print_statistics() const = 0;
 

@@ -2,9 +2,11 @@
 #define SEARCH_SUCCESSOR_GENERATOR_H
 
 #include "../structures.h"
+#include "../state_evaluator/state_bounds.h"
 
 #include <utility>
 #include <vector>
+#include <optional>
 
 // A few forward declarations :-)
 class ActionSchema;
@@ -30,37 +32,23 @@ public:
     std::vector<std::pair<int, GroundAtom>> added_atoms;
 
     /**
-     * Compute the instantiations of the given action schema that are applicable in
-     * the given state.
-     *
-     * @param action: The action schema
-     * @param state: The state on which we want to compute applicability
-     * @return A vector of IDs representing each of them a single applicable
-     * instantiation of the action schema.
-     */
-    virtual std::vector<LiftedOperatorId> get_applicable_actions(
-            const ActionSchema &action, const DBState &state) = 0;
-
-    /**
      * Compute the instantiations of the given action schemas that are applicable in
      * the given state.
      *
      * @param actions: The action schemas
-     * @param state: The state on which we want to compute applicability
+     * @param bounds: The state bounds on which we want to compute applicability
      * @return A vector of IDs representing each of them a single applicable
      * instantiation of an action schema.
      */
     virtual std::vector<LiftedOperatorId> get_applicable_actions(
-            const std::vector<ActionSchema> &actions, const DBState &state) = 0;
-
+        const std::vector<ActionSchema> &actions, const StateBounds &bounds) = 0;
+    
     /**
-     * Generate the state that results from applying the given action to the given state.
+     * Generate the state that results from applying the given action to the given state bounds, if it is uniquely determined.
      */
-    virtual DBState generate_successor(const LiftedOperatorId &op,
-                               const ActionSchema& action,
-                               const DBState &state) = 0;
-
-    virtual StateEvaluator &get_state_evaluator() = 0;
+    virtual std::optional<DBState> generate_successor(const LiftedOperatorId &op,
+        const ActionSchema &action,
+        const StateBounds &bounds) = 0;
 
     void add_to_added_atoms(int i, const GroundAtom & atom) {
         added_atoms.emplace_back(i, atom);

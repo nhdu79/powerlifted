@@ -52,6 +52,28 @@ void Task::create_empty_initial_state(size_t number_predicates)
                                     vector<bool>(predicates.size(), false));
 }
 
+DBState Task::fresh_copy(const DBState &state) const {
+
+    vector<bool> new_nullary_atoms(state.get_nullary_atoms());
+    for (int pred : derived_predicates) {
+        new_nullary_atoms[pred] = false;
+    }
+    
+    vector<Relation> new_relations;
+    new_relations.reserve(state.get_relations().size());
+    int pred = 0;
+    for (const Relation &rel : state.get_relations()) {
+        if (is_derived[pred]) {
+            new_relations.emplace_back(pred, unordered_set<GroundAtom, TupleHash>{});
+        } else {
+            new_relations.push_back(rel);
+        }
+        ++pred;
+    }
+
+    return DBState(std::move(new_relations), std::move(new_nullary_atoms));
+}
+
 void Task::dump_state(DBState s) const
 {
     /*

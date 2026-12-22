@@ -30,6 +30,7 @@ class Task {
 
     std::vector<ActionSchema> action_schemas;
     std::vector<AxiomSchema> axiom_schemas;
+    // TODO: add mko predicates here:
     std::vector<int> derived_predicates;
     std::vector<bool> is_derived;
     GoalCondition goal;
@@ -83,6 +84,10 @@ public:
     const DBState &get_initial_state() const {
         return initial_state;
     }
+
+    // copy all non-derived relations and nullary atoms, 
+    // reset all derived predicates
+    DBState fresh_copy(const DBState &state) const;
 
     void dump_state(DBState s) const;
 

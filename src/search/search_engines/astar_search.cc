@@ -6,6 +6,7 @@
 #include "../states/sparse_states.h"
 #include "../successor_generators/successor_generator.h"
 #include "../utils/timer.h"
+#include "../state_evaluator/state_evaluator.h"
 
 #include <algorithm>
 #include <iostream>
@@ -14,11 +15,11 @@
 using namespace std;
 
 template <class PackedStateT>
-utils::ExitCode AStarSearch<PackedStateT>::search(const Task &task,
-                                                SuccessorGenerator &generator,
-                                                Heuristic &heuristic)
+utils::ExitCode AStarSearch<PackedStateT>::search(
+    const Task &task, SuccessorGenerator &generator,
+    Heuristic &heuristic, StateEvaluator &eval)
 {
-    cout << "Starting greedy best first search" << endl;
+    cout << "Starting A* search" << endl;
     clock_t timer_start = clock();
     const auto action_schemas = task.get_action_schemas();
     StatePackerT packer(task);
@@ -27,7 +28,10 @@ utils::ExitCode AStarSearch<PackedStateT>::search(const Task &task,
 
     SearchNode& root_node = space.insert_or_get_previous_node(packer.pack(task.initial_state), LiftedOperatorId::no_operator, StateID::no_state);
     utils::Timer t;
-    heuristic_layer = heuristic.compute_heuristic(task.initial_state, task);
+    StateBounds initial_bounds(task.initial_state);
+    eval.apply(initial_bounds);
+    assert(!initial_bounds.has_gap());
+    heuristic_layer = heuristic.compute_heuristic(initial_bounds.lower, task);
     t.stop();
     cout << "Time to evaluate initial state: " << t() << endl;
     root_node.open(0, heuristic_layer);
@@ -40,7 +44,7 @@ utils::ExitCode AStarSearch<PackedStateT>::search(const Task &task,
     statistics.report_f_value_progress(heuristic_layer);
     queue.do_insertion(root_node.state_id, make_pair(heuristic_layer+0, heuristic_layer));
 
-    if (check_goal(task, generator, timer_start, task.initial_state, root_node, space)) return utils::ExitCode::SUCCESS;
+    if (check_goal(task, generator, timer_start, initial_bounds.lower, root_node, space)) return utils::ExitCode::SUCCESS;
 
     while (not queue.empty()) {
         StateID sid = queue.remove_min();
@@ -64,18 +68,24 @@ utils::ExitCode AStarSearch<PackedStateT>::search(const Task &task,
         }
         assert(sid.id() >= 0 && (unsigned) sid.id() < space.size());
 
-        DBState state = packer.unpack(space.get_state(sid));
-        if (check_goal(task, generator, timer_start, state, node, space)) return utils::ExitCode::SUCCESS;
+        StateBounds bounds(packer.unpack(space.get_state(sid)));
+        eval.apply(bounds);
+        assert(!bounds.has_gap());
+        if (check_goal(task, generator, timer_start, bounds.lower, node, space)) return utils::ExitCode::SUCCESS;
 
-        const auto applicable = generator.get_applicable_actions(action_schemas, state);
+        const auto applicable = generator.get_applicable_actions(action_schemas, bounds);
         statistics.inc_generated(applicable.size());
 
         for (const LiftedOperatorId& op_id:applicable) {
             const auto &action = action_schemas[op_id.get_index()];
-            DBState s = generator.generate_successor(op_id, action, state);
+            DBState s = *generator.generate_successor(op_id, action, bounds);
+            auto packed_state = packer.pack(s);
+            StateBounds successor_bounds(std::move(s));
+            eval.apply(successor_bounds);
+            assert(!successor_bounds.has_gap());
 
             int dist = g + action.get_cost();
-            int new_h = heuristic.compute_heuristic(s, task);
+            int new_h = heuristic.compute_heuristic(successor_bounds.lower, task);
             statistics.inc_evaluations();
             if (new_h == UNSOLVABLE_STATE) {
                 statistics.inc_dead_ends();
@@ -83,7 +93,7 @@ utils::ExitCode AStarSearch<PackedStateT>::search(const Task &task,
                 continue;
             }
 
-            auto& child_node = space.insert_or_get_previous_node(packer.pack(s), op_id, node.state_id);
+            auto& child_node = space.insert_or_get_previous_node(std::move(packed_state), op_id, node.state_id);
             if (child_node.status == SearchNode::Status::NEW) {
                 // Inserted for the first time in the map
                 child_node.open(dist, new_h);

@@ -6,6 +6,7 @@
 #include "../parallel_hashmap/phmap.h"
 
 #include "../successor_generators/successor_generator.h"
+#include "../state_evaluator/state_evaluator.h"
 
 #include "../states/sparse_states.h"
 
@@ -16,9 +17,10 @@
 using namespace std;
 
 template<class PackedStateT>
-utils::ExitCode DualQueueBFWS<PackedStateT>::search(const Task &task,
-                                                    SuccessorGenerator &generator,
-                                                    Heuristic &heuristic) {
+utils::ExitCode DualQueueBFWS<PackedStateT>::search(
+    const Task &task, SuccessorGenerator &generator,
+    Heuristic &heuristic, StateEvaluator &eval) {
+    
     cout << "Starting Dual-Queue BFWS" << endl;
     clock_t timer_start = clock();
     const auto action_schemas = task.get_action_schemas();
@@ -44,13 +46,16 @@ utils::ExitCode DualQueueBFWS<PackedStateT>::search(const Task &task,
     SearchNode& root_node = space.insert_or_get_previous_node(packer.pack(task.initial_state),
                                                               LiftedOperatorId::no_operator, StateID::no_state);
     utils::Timer t;
+    StateBounds initial_bounds(task.initial_state);
+    eval.apply(initial_bounds);
+    assert(!initial_bounds.has_gap());
 
     StandardNovelty novelty_evaluator(task, number_goal_conditions, number_relevant_atoms, width);
 
-    int gc_h0 = gc.compute_heuristic(task.initial_state, task);
+    int gc_h0 = gc.compute_heuristic(initial_bounds.lower, task);
 
     int unachieved_atoms_s0 = 0;
-    int novelty_value = novelty_evaluator.compute_novelty(task, task.initial_state, gc_h0, unachieved_atoms_s0);
+    int novelty_value = novelty_evaluator.compute_novelty(task, initial_bounds.lower, gc_h0, unachieved_atoms_s0);
 
     root_node.open(0, novelty_value);
 
@@ -63,7 +68,7 @@ utils::ExitCode DualQueueBFWS<PackedStateT>::search(const Task &task,
 
     map_state_to_evaluators.insert({root_node.state_id.id(), NodeNovelty(gc_h0, unachieved_atoms_s0)});
 
-    if (check_goal(task, generator, timer_start, task.initial_state, root_node, space)) return utils::ExitCode::SUCCESS;
+    if (check_goal(task, generator, timer_start, initial_bounds.lower, root_node, space)) return utils::ExitCode::SUCCESS;
 
     int goalcount_layer = gc_h0;
     while ((not regular_open_list.empty()) or (not preferred_open_list.empty())) {
@@ -79,7 +84,9 @@ utils::ExitCode DualQueueBFWS<PackedStateT>::search(const Task &task,
 
         assert(sid.id() >= 0 && (unsigned) sid.id() < space.size());
 
-        DBState state = packer.unpack(space.get_state(sid));
+        StateBounds bounds(packer.unpack(space.get_state(sid)));
+        eval.apply(bounds);
+        assert(!bounds.has_gap());
 
         int unsatisfied_goal_parent = map_state_to_evaluators.at(sid.id()).unsatisfied_goals;
         int unsatisfied_relevant_atoms_parent = map_state_to_evaluators.at(sid.id()).unsatisfied_relevant_atoms;
@@ -89,32 +96,35 @@ utils::ExitCode DualQueueBFWS<PackedStateT>::search(const Task &task,
             boost_priority_queue();
         }
 
-        const auto applicable = generator.get_applicable_actions(action_schemas, state);
+        const auto applicable = generator.get_applicable_actions(action_schemas, bounds);
         statistics.inc_generated(applicable.size());
 
         for (const LiftedOperatorId& op_id:applicable) {
             const auto &action = action_schemas[op_id.get_index()];
-            DBState s = generator.generate_successor(op_id, action, state);
+            DBState s = *generator.generate_successor(op_id, action, bounds);
             auto& child_node = space.insert_or_get_previous_node(packer.pack(s), op_id, node.state_id);
             if (child_node.status != SearchNode::Status::NEW)
                 continue;
-            bool is_preferred = is_useful_operator(task, s, delete_free_h.get_useful_atoms());
+            StateBounds successor_bounds(std::move(s));
+            eval.apply(successor_bounds);
+            assert(!successor_bounds.has_gap());
+            bool is_preferred = is_useful_operator(task, successor_bounds.lower, delete_free_h.get_useful_atoms());
             int dist = g + action.get_cost();
-            int unsatisfied_goals = gc.compute_heuristic(s, task);
+            int unsatisfied_goals = gc.compute_heuristic(successor_bounds.lower, task);
             int unsatisfied_relevant_atoms = 0;
 
-            unsatisfied_relevant_atoms = atom_counter.count_unachieved_atoms(s, task);
+            unsatisfied_relevant_atoms = atom_counter.count_unachieved_atoms(successor_bounds.lower, task);
 
             if (!full_novelty_check and (unsatisfied_goals == unsatisfied_goal_parent) and (unsatisfied_relevant_atoms == unsatisfied_relevant_atoms_parent)) {
                 novelty_value = novelty_evaluator.compute_novelty_from_operator(task,
-                                                                                s,
+                                                                                successor_bounds.lower,
                                                                                 unsatisfied_goals,
                                                                                 unsatisfied_relevant_atoms,
                                                                                 generator.get_added_atoms());
             }
             else {
                 novelty_value = novelty_evaluator.compute_novelty(task,
-                                                                  s,
+                                                                  successor_bounds.lower,
                                                                   unsatisfied_goals,
                                                                   unsatisfied_relevant_atoms);
 
@@ -124,7 +134,7 @@ utils::ExitCode DualQueueBFWS<PackedStateT>::search(const Task &task,
             statistics.inc_evaluated_states();
 
             child_node.open(dist, novelty_value);
-            if (check_goal(task, generator, timer_start, s, child_node, space)) return utils::ExitCode::SUCCESS;
+            if (check_goal(task, generator, timer_start, successor_bounds.lower, child_node, space)) return utils::ExitCode::SUCCESS;
             if (is_preferred) {
                 preferred_open_list.do_insertion(child_node.state_id,
                                                     {novelty_value, unsatisfied_goals, dist});

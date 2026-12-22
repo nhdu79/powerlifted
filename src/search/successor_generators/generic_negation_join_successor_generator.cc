@@ -13,7 +13,7 @@
 
 using namespace std;
 
-GenericNegationJoinSuccessorGenerator::GenericNegationJoinSuccessorGenerator(const Task &task) : state_evaluator(task) {
+GenericNegationJoinSuccessorGenerator::GenericNegationJoinSuccessorGenerator(const Task &task) : task(task) {
 
     precondition_queries.reserve(task.get_action_schemas().size());
     for (const ActionSchema &a : task.get_action_schemas()) {
@@ -33,52 +33,77 @@ GenericNegationJoinSuccessorGenerator::GenericNegationJoinSuccessorGenerator(con
     }
 }
 
-DBState GenericNegationJoinSuccessorGenerator::generate_successor(
+optional<DBState> GenericNegationJoinSuccessorGenerator::generate_successor(
     const LiftedOperatorId &op,
     const ActionSchema& action,
-    const DBState &state) {
+    const StateBounds &bounds) {
+
+    assert(!bounds.has_gap()); // TODO: remove later
 
     added_atoms.clear();
 
-    StateBounds bounds(state_evaluator.fresh_copy(state));
-    apply_effects(action, op.get_instantiation(), state, bounds.lower);
-    state_evaluator.apply(bounds);
-    assert(!bounds.has_gap());
+    vector<const Atom *> effects;
+    if (!get_applicable_effects(action, op.get_instantiation(), bounds, effects)) {
+        // there is at least one uncertain effect
+        return optional<DBState>();
+    }
 
-    return std::move(bounds.lower);
+    DBState new_state = task.fresh_copy(bounds.lower);
+    apply_effects(effects, op.get_instantiation(), new_state);
+
+    return new_state;
 }
 
-void GenericNegationJoinSuccessorGenerator::apply_effects(const ActionSchema &action,
-    const GroundAtom &tuple, const DBState &state, DBState &new_state)
+bool GenericNegationJoinSuccessorGenerator::get_applicable_effects(
+    const ActionSchema &action, const GroundAtom &tuple,
+    const StateBounds &bounds, std::vector<const Atom *> &effects)
 {
-    for (const ConditionalEffect &ce: action.get_effects()) {
-        if (is_applicable(ce, tuple, state)) {
-            const Atom &effect = ce.get_effect();
-            if (effect.get_arguments().size() == 0) {
-                int pred_idx = effect.get_predicate_symbol_idx();
-                if (effect.is_negated()) {
-                    new_state.set_nullary_atom(pred_idx, false);
-                } else {
-                    new_state.set_nullary_atom(pred_idx, true);
-                    add_to_added_atoms(pred_idx, GroundAtom());
-                }
-            } else { // non-nullary effect atom
-                GroundAtom ga = instantiate(effect, tuple);
-                int pred_idx = effect.get_predicate_symbol_idx();
-                assert(pred_idx == new_state.get_relations()[pred_idx].predicate_symbol);
-                if (effect.is_negated()) {
-                    // Remove from relation
-                    new_state.remove_tuple_from_relation(ga, pred_idx);
-                }
-                else {
-                    // tuples is an unordered_set, so insert() both adds the atom and
-                    // tells us (via .second) whether it was new — no need for a prior
-                    // O(n) linear std::find over the set.
-                    auto insertion = new_state.insert_tuple_in_relation(ga, pred_idx);
-                    if (insertion.second) {
-                        // Ground atom was not already in the state: record it as added.
-                        add_to_added_atoms(pred_idx, ga);
-                    }
+    for (const ConditionalEffect &ce : action.get_effects()) {
+        if (is_applicable(ce, tuple, bounds.lower, bounds.upper())) {
+            // effect is certainly applicable
+            effects.push_back(&ce.get_effect());
+            continue;
+        }
+        if (bounds.has_gap() &&
+            is_applicable(ce, tuple, bounds.upper(), bounds.lower)) {
+            // effect is possible, but not certain
+            // -> we cannot generate a unique successor state at this point
+            return false;
+        }
+        // at this point, the effect is certainly not applicable,
+        // so we don't need to do anything
+    }
+    return true;
+}
+
+void GenericNegationJoinSuccessorGenerator::apply_effects(
+    const vector<const Atom *> &effects, const GroundAtom &tuple, DBState &new_state)
+{
+    for (const Atom *effect : effects) {
+        if (effect->get_arguments().size() == 0) {
+            int pred_idx = effect->get_predicate_symbol_idx();
+            if (effect->is_negated()) {
+                new_state.set_nullary_atom(pred_idx, false);
+            } else {
+                new_state.set_nullary_atom(pred_idx, true);
+                add_to_added_atoms(pred_idx, GroundAtom());
+            }
+        } else { // non-nullary effect atom
+            GroundAtom ga = instantiate(*effect, tuple);
+            int pred_idx = effect->get_predicate_symbol_idx();
+            assert(pred_idx == new_state.get_relations()[pred_idx].predicate_symbol);
+            if (effect->is_negated()) {
+                // Remove from relation
+                new_state.remove_tuple_from_relation(ga, pred_idx);
+            }
+            else {
+                // tuples is an unordered_set, so insert() both adds the atom and
+                // tells us (via .second) whether it was new — no need for a prior
+                // O(n) linear std::find over the set.
+                auto insertion = new_state.insert_tuple_in_relation(ga, pred_idx);
+                if (insertion.second) {
+                    // Ground atom was not already in the state: record it as added.
+                    add_to_added_atoms(pred_idx, ga);
                 }
             }
         }
@@ -88,23 +113,23 @@ void GenericNegationJoinSuccessorGenerator::apply_effects(const ActionSchema &ac
 // TODO: check (nullary and non-nullary) mko conditions!
 // TODO (later): support quantified variables in effect conditions via Query class
 bool GenericNegationJoinSuccessorGenerator::is_applicable(
-    const ConditionalEffect &ce, const GroundAtom &tuple, const DBState &state)
+    const ConditionalEffect &ce, const GroundAtom &tuple,
+    const DBState &pos, const DBState &neg)
 {
     for (size_t i = 0; i < ce.get_positive_nullary_cond().size(); ++i) {
-        if (ce.get_positive_nullary_cond()[i]) {
-            if (!state.get_nullary_atoms()[i]) {
-                return false;
-            }
+        if (ce.get_positive_nullary_cond()[i] && !pos.get_nullary_atoms()[i]) {
+            return false;
         }
-        if (ce.get_negative_nullary_cond()[i]) {
-            if (state.get_nullary_atoms()[i]) {
-                return false;
-            }
+        if (ce.get_negative_nullary_cond()[i] && neg.get_nullary_atoms()[i]) {
+            return false;
         }
     }
     for (const Atom &cond : ce.get_condition()) {
         const GroundAtom &ga = instantiate(cond, tuple);
-        const auto &tuples = state.get_relations()[cond.get_predicate_symbol_idx()].tuples;
+        const auto &relations = !cond.is_negated()
+            ? pos.get_relations()
+            : neg.get_relations();
+        const auto &tuples = relations[cond.get_predicate_symbol_idx()].tuples;
         bool present = (tuples.find(ga) != tuples.end());
         if (present == cond.is_negated()) {
             return false;
@@ -120,33 +145,20 @@ bool GenericNegationJoinSuccessorGenerator::is_applicable(
     return true;
 }
 
-void GenericNegationJoinSuccessorGenerator::append_applicable_actions(
-        const ActionSchema &action, const DBState &state, std::vector<LiftedOperatorId> &applicable) const
-{
-    const Query &q = precondition_queries[action.get_index()];
-    Table instantiations = q.evaluate(state);
-
-    for (GroundAtom &tuple : instantiations.tuples) {
-        applicable.emplace_back(action.get_index(), std::move(tuple));
-    }
-}
-
 std::vector<LiftedOperatorId> GenericNegationJoinSuccessorGenerator::get_applicable_actions(
-        const ActionSchema &action, const DBState &state)
+            const std::vector<ActionSchema> &actions, const StateBounds &bounds)
 {
+    assert(!bounds.has_gap()); // TODO: remove later
     std::vector<LiftedOperatorId> applicable;
-    append_applicable_actions(action, state, applicable);
-    return applicable;
-}
-
-std::vector<LiftedOperatorId> GenericNegationJoinSuccessorGenerator::get_applicable_actions(
-            const std::vector<ActionSchema> &actions, const DBState &state)
-{
-    std::vector<LiftedOperatorId> all_applicable_actions;
     for (const ActionSchema &action : actions) {
-        append_applicable_actions(action, state, all_applicable_actions);
+        const Query &q = precondition_queries[action.get_index()];
+        Table instantiations = q.evaluate(bounds.lower);
+
+        for (GroundAtom &tuple : instantiations.tuples) {
+            applicable.emplace_back(action.get_index(), std::move(tuple));
+        }
     }
-    return all_applicable_actions;
+    return applicable;
 }
 
 /**

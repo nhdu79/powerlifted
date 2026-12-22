@@ -4,6 +4,7 @@
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import timeit
@@ -16,7 +17,8 @@ from pathlib import Path
 """
 This test component checks that plans found in several different domains
 and configurations have the expected optimal cost, and optionally tracks
-performance metrics (wall time, peak memory) per test.
+performance metrics (wall time, peak memory) and the search behaviour (plan,
+plan cost, expanded/generated/evaluated states) per test.
 
 The expected run time of each run is less than 30s.
 """
@@ -276,6 +278,19 @@ class TestResult:
     plan_valid: Optional[bool]
     # CPU time of the search component only, as reported by the planner
     search_time: Optional[float] = None
+    # search statistics as reported by the planner
+    expanded: Optional[int] = None
+    generated: Optional[int] = None
+    evaluated: Optional[int] = None
+    # plan actions, without comments
+    plan: Optional[list] = None
+
+
+# "Expanded 42 state(s)." etc., printed by SearchStatistics::print_detailed_statistics
+STATISTICS_PATTERN = re.compile(rb'^(Expanded|Generated|Evaluated) (\d+) state\(s\)\.')
+
+# Keys compared by --compare-results besides the time
+BEHAVIOUR_KEYS = ['found_cost', 'plan', 'expanded', 'generated', 'evaluated']
 
 
 class TestRun:
@@ -383,6 +398,7 @@ class TestRun:
         plan_length_found = None
         plan_valid = None
         search_time = None
+        statistics = {}
         decoded_output = output.decode('utf-8', errors='replace')
         for line in output.splitlines():
             if b'Total plan cost:' in line:
@@ -391,6 +407,11 @@ class TestRun:
                 plan_valid = True
             if line.startswith(b'Total time:'):
                 search_time = float(line.split()[2])
+            match = STATISTICS_PATTERN.match(line)
+            if match:
+                # keep the last value if the statistics are printed several times
+                statistics[match.group(1).decode().lower()] = int(match.group(2))
+        plan = self.read_plan()
 
         passed = True
         if not self.solvable:
@@ -443,7 +464,25 @@ class TestRun:
             found_cost=plan_length_found,
             plan_valid=plan_valid,
             search_time=search_time,
+            expanded=statistics.get('expanded'),
+            generated=statistics.get('generated'),
+            evaluated=statistics.get('evaluated'),
+            plan=plan,
         )
+
+    @staticmethod
+    def read_plan():
+        """Return the actions of the plan file written by the driver
+        (default name 'plan'), without comments, or None if there is none."""
+        if not os.path.isfile('plan'):
+            return None
+        actions = []
+        with open('plan') as f:
+            for line in f:
+                action = line.split(';', 1)[0].strip()
+                if action:
+                    actions.append(action)
+        return actions
 
     def remove_plan_file(self):
         for plan_file in ('sas_plan', 'plan'):
@@ -561,7 +600,7 @@ def print_summary_table(results, total_time):
 
 
 def store_results(results, filepath):
-    """Save timing results to a JSON file."""
+    """Save timing results and the search behaviour to a JSON file."""
     data = {}
     for r in results:
         data[r.name] = {
@@ -569,6 +608,11 @@ def store_results(results, filepath):
             'search_time': r.search_time,
             'peak_memory_kb': r.peak_memory_kb,
             'passed': r.passed,
+            'found_cost': r.found_cost,
+            'expanded': r.expanded,
+            'generated': r.generated,
+            'evaluated': r.evaluated,
+            'plan': r.plan,
         }
     with open(filepath, 'w') as f:
         json.dump(data, f, indent=2)
@@ -614,6 +658,43 @@ def compare_results(results, filepath):
             marker))
 
     print("=" * w)
+    compare_behaviour(results, previous)
+
+
+def compare_behaviour(results, previous):
+    """Report tests whose plan, plan cost or search statistics differ from the
+    previous results. Keys missing in the previous results are skipped."""
+    print("\nSEARCH BEHAVIOUR vs. previous results (plan, cost, expanded/generated/evaluated):")
+    changed = 0
+    compared = 0
+    for r in results:
+        b = previous.get(r.name)
+        if b is None:
+            continue
+        current = {key: getattr(r, key) for key in BEHAVIOUR_KEYS}
+        keys = [key for key in BEHAVIOUR_KEYS if key in b]
+        if not keys:
+            continue
+        compared += 1
+        diffs = []
+        for key in keys:
+            if b[key] == current[key]:
+                continue
+            if key == 'plan':
+                diffs.append("plan differs ({} vs. {} actions)".format(
+                    len(b[key]) if b[key] is not None else "no plan",
+                    len(current[key]) if current[key] is not None else "no plan"))
+            else:
+                diffs.append("{}: {} -> {}".format(key, b[key], current[key]))
+        if diffs:
+            changed += 1
+            print("  {}: {}".format(r.name, "; ".join(diffs)))
+    if compared == 0:
+        print("  (the previous results contain no plans, costs or statistics)")
+    elif changed == 0:
+        print("  no differences in {} compared tests".format(compared))
+    else:
+        print("  {} of {} compared tests differ".format(changed, compared))
 
 
 def parse_options():
@@ -622,7 +703,7 @@ def parse_options():
     parser.add_argument('--minimal', action='store_true',
                         help='Use minimal test set.')
     parser.add_argument('--store-results', metavar='FILE',
-                        help='Save timing results to a JSON file.')
+                        help='Save timing results, plans and search statistics to a JSON file.')
     parser.add_argument('--compare-results', metavar='FILE',
                         help='Compare results against a previously saved JSON file.')
     return parser.parse_args()

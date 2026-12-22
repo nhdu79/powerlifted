@@ -9,16 +9,8 @@ private:
     AxiomEvaluator axiom_evaluator;
     // TODO: add OntologyEvaluator
 
-    // TODO: add mko predicates here:
-    std::vector<int> derived_predicates;
-    std::vector<bool> is_derived;
- 
 public:
     explicit StateEvaluator(const Task &task);
-
-    // copy all non-derived relations and nullary atoms, 
-    // reset all derived predicates
-    DBState fresh_copy(const DBState &state) const;
 
     // apply ontology approximation and axioms, without calling Konclude
     void apply(StateBounds &bounds);

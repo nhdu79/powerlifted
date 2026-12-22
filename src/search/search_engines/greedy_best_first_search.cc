@@ -8,6 +8,7 @@
 #include "../open_lists/greedy_open_list.h"
 #include "../states/sparse_states.h"
 #include "../successor_generators/successor_generator.h"
+#include "../state_evaluator/state_evaluator.h"
 #include "../utils/timer.h"
 
 #include <algorithm>
@@ -18,9 +19,9 @@
 using namespace std;
 
 template <class PackedStateT>
-utils::ExitCode GreedyBestFirstSearch<PackedStateT>::search(const Task &task,
-                                                SuccessorGenerator &generator,
-                                                Heuristic &heuristic)
+utils::ExitCode GreedyBestFirstSearch<PackedStateT>::search(
+    const Task &task, SuccessorGenerator &generator,
+    Heuristic &heuristic, StateEvaluator &eval)
 {
     cout << "Starting greedy best first search" << endl;
     clock_t timer_start = clock();
@@ -31,7 +32,10 @@ utils::ExitCode GreedyBestFirstSearch<PackedStateT>::search(const Task &task,
 
     SearchNode& root_node = space.insert_or_get_previous_node(packer.pack(task.initial_state), LiftedOperatorId::no_operator, StateID::no_state);
     utils::Timer t;
-    heuristic_layer = heuristic.compute_heuristic(task.initial_state, task);
+    StateBounds initial_bounds(task.initial_state);
+    eval.apply(initial_bounds);
+    assert(!initial_bounds.has_gap());
+    heuristic_layer = heuristic.compute_heuristic(initial_bounds.lower, task);
     t.stop();
     cout << "Time to evaluate initial state: " << t() << endl;
     root_node.open(0, heuristic_layer);
@@ -44,7 +48,7 @@ utils::ExitCode GreedyBestFirstSearch<PackedStateT>::search(const Task &task,
     statistics.report_f_value_progress(heuristic_layer);
     queue.do_insertion(root_node.state_id, make_pair(heuristic_layer, 0));
 
-    if (check_goal(task, generator, timer_start, task.initial_state, root_node, space)) return utils::ExitCode::SUCCESS;
+    if (check_goal(task, generator, timer_start, initial_bounds.lower, root_node, space)) return utils::ExitCode::SUCCESS;
 
     while (not queue.empty()) {
         StateID sid = queue.remove_min();
@@ -68,15 +72,17 @@ utils::ExitCode GreedyBestFirstSearch<PackedStateT>::search(const Task &task,
         }
         assert(sid.id() >= 0 && (unsigned) sid.id() < space.size());
 
-        DBState state = packer.unpack(space.get_state(sid));
-        if (check_goal(task, generator, timer_start, state, node, space)) return utils::ExitCode::SUCCESS;
+        StateBounds bounds(packer.unpack(space.get_state(sid)));
+        eval.apply(bounds);
+        assert(!bounds.has_gap());
+        if (check_goal(task, generator, timer_start, bounds.lower, node, space)) return utils::ExitCode::SUCCESS;
 
-        const auto applicable = generator.get_applicable_actions(action_schemas, state);
+        const auto applicable = generator.get_applicable_actions(action_schemas, bounds);
         statistics.inc_generated(applicable.size());
 
         for (const LiftedOperatorId& op_id:applicable) {
             const auto &action = action_schemas[op_id.get_index()];
-            DBState s = generator.generate_successor(op_id, action, state);
+            DBState s = *generator.generate_successor(op_id, action, bounds);
             auto& child_node = space.insert_or_get_previous_node(packer.pack(s), op_id, node.state_id);
             int dist = g + action.get_cost();
             if (child_node.status == SearchNode::Status::NEW) {
@@ -84,7 +90,10 @@ utils::ExitCode GreedyBestFirstSearch<PackedStateT>::search(const Task &task,
                 // it and memoize the value in the node. The heuristic is a
                 // function of the state alone, so duplicates never need
                 // re-evaluation.
-                int new_h = heuristic.compute_heuristic(s, task);
+                StateBounds successor_bounds(std::move(s));
+                eval.apply(successor_bounds);
+                assert(!successor_bounds.has_gap());
+                int new_h = heuristic.compute_heuristic(successor_bounds.lower, task);
                 statistics.inc_evaluations();
                 if (new_h == UNSOLVABLE_STATE) {
                     child_node.mark_as_dead_end();

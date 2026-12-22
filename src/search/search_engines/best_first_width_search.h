@@ -32,7 +32,7 @@ public:
 
     using StatePackerT = typename PackedStateT::StatePackerT;
 
-    utils::ExitCode search(const Task &task, SuccessorGenerator &generator, Heuristic &heuristic) override;
+    utils::ExitCode search(const Task &task, SuccessorGenerator &generator, Heuristic &heuristic, StateEvaluator &eval) override;
 
     void print_statistics() const override;
     AtomCounter initialize_counter_with_useful_atoms(const Task &task);

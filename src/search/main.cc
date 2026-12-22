@@ -100,14 +100,7 @@ int main(int argc, char *argv[])
     std::unique_ptr<Heuristic> heuristic(HeuristicFactory::create(opt, task));
     std::unique_ptr<SuccessorGenerator> sgen(
         SuccessorGeneratorFactory::create(opt.get_successor_generator(), opt.get_seed(), task));
-
-    // apply axioms to the initial state
-    if (task.get_axiom_schemas().size() > 0) {
-        StateBounds bounds(std::move(task.initial_state));
-        sgen->get_state_evaluator().apply(bounds);
-        assert(!bounds.has_gap());
-        task.initial_state = std::move(bounds.lower);
-    }
+    StateEvaluator eval(task);
 
     PlanManager::set_plan_filename(opt.get_plan_file());
 
@@ -119,7 +112,7 @@ int main(int argc, char *argv[])
 
     try {
         // TODO: the search first has to run eval on the initial state
-        auto exitcode = search->search(task, *sgen, *heuristic);
+        auto exitcode = search->search(task, *sgen, *heuristic, eval);
         search->print_statistics();
         heuristic->print_statistics();
         utils::report_exit_code_reentrant(exitcode);

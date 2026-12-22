@@ -11,6 +11,7 @@
 #include "../states/sparse_states.h"
 
 #include "../successor_generators/successor_generator.h"
+#include "../state_evaluator/state_evaluator.h"
 
 #include <algorithm>
 #include <iostream>
@@ -21,11 +22,11 @@
 using namespace std;
 
 template <class PackedStateT>
-utils::ExitCode LazySearch<PackedStateT>::search(const Task &task,
-                                                            SuccessorGenerator &generator,
-                                                            Heuristic &heuristic)
+utils::ExitCode LazySearch<PackedStateT>::search(
+    const Task &task, SuccessorGenerator &generator,
+    Heuristic &heuristic, StateEvaluator &eval)
 {
-    cout << "Starting greedy best first search" << endl;
+    cout << "Starting lazy search" << endl;
     clock_t timer_start = clock();
     const auto action_schemas = task.get_action_schemas();
     StatePackerT packer(task);
@@ -37,7 +38,10 @@ utils::ExitCode LazySearch<PackedStateT>::search(const Task &task,
     //task.dump_state(task.initial_state);
 
     SearchNode& root_node = space.insert_or_get_previous_node(packer.pack(task.initial_state), LiftedOperatorId::no_operator, StateID::no_state);
-    heuristic_layer = heuristic.compute_heuristic(task.initial_state, task);
+    StateBounds initial_bounds(task.initial_state);
+    eval.apply(initial_bounds);
+    assert(!initial_bounds.has_gap());
+    heuristic_layer = heuristic.compute_heuristic(initial_bounds.lower, task);
     root_node.open(0, heuristic_layer);
     if (heuristic_layer == UNSOLVABLE_STATE) {
         cerr << "Initial state is unsolvable!" << endl;
@@ -48,17 +52,19 @@ utils::ExitCode LazySearch<PackedStateT>::search(const Task &task,
     statistics.report_f_value_progress(heuristic_layer);
     regular_open_list.do_insertion(root_node.state_id, make_pair(heuristic_layer, 0));
 
-    if (check_goal(task, generator, timer_start, task.initial_state, root_node, space)) return utils::ExitCode::SUCCESS;
+    if (check_goal(task, generator, timer_start, initial_bounds.lower, root_node, space)) return utils::ExitCode::SUCCESS;
 
     while ((not regular_open_list.empty()) or (not preferred_open_list.empty())) {
         StateID sid = get_top_node(preferred_open_list, regular_open_list); //regular_open_list.remove_min();
         SearchNode &node = space.get_node(sid);
-        DBState state = packer.unpack(space.get_state(sid));
         if (node.status == SearchNode::Status::CLOSED) {
             continue;
         }
         node.close();
-        int h = heuristic.compute_heuristic(state, task);
+        StateBounds bounds(packer.unpack(space.get_state(sid)));
+        eval.apply(bounds);
+        assert(!bounds.has_gap());
+        int h = heuristic.compute_heuristic(bounds.lower, task);
         statistics.inc_evaluations();
         statistics.inc_evaluated_states();
         if (h == UNSOLVABLE_STATE) {
@@ -83,23 +89,26 @@ utils::ExitCode LazySearch<PackedStateT>::search(const Task &task,
         }
         assert(sid.id() >= 0 && (unsigned) sid.id() < space.size());
 
-        if (check_goal(task, generator, timer_start, state, node, space)) return utils::ExitCode::SUCCESS;
+        if (check_goal(task, generator, timer_start, bounds.lower, node, space)) return utils::ExitCode::SUCCESS;
 
-        const auto applicable = generator.get_applicable_actions(action_schemas, state);
+        const auto applicable = generator.get_applicable_actions(action_schemas, bounds);
         statistics.inc_generated(applicable.size());
 
         for (const LiftedOperatorId& op_id:applicable) {
             const auto &action = action_schemas[op_id.get_index()];
-            DBState s = generator.generate_successor(op_id, action, state);
+            DBState s = *generator.generate_successor(op_id, action, bounds);
             int dist = g + action.get_cost();
             auto &child_node =
                 space.insert_or_get_previous_node(packer.pack(s), op_id, node.state_id);
-            bool is_preferred = is_useful_operator(task, s, heuristic.get_useful_atoms());
+            StateBounds successor_bounds(std::move(s));
+            eval.apply(successor_bounds);
+            assert(!successor_bounds.has_gap());
+            bool is_preferred = is_useful_operator(task, successor_bounds.lower, heuristic.get_useful_atoms());
             if (child_node.status==SearchNode::Status::NEW) {
                 // Inserted for the first time in the map
                 child_node.open(dist, h);
-                if (check_goal(task, generator, timer_start, state, node, space))
-                    return utils::ExitCode::SUCCESS;
+                // if (check_goal(task, generator, timer_start, successor_bounds.lower, child_node, space))
+                //     return utils::ExitCode::SUCCESS;
 
                 if (all_operators_preferred or is_preferred) {
                     preferred_open_list.do_insertion(child_node.state_id, make_pair(h, dist));
